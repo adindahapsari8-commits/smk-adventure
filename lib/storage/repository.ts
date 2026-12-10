@@ -1,0 +1,306 @@
+import {
+  DEMO_GAMES,
+  DEMO_LEADERBOARD_SEED,
+  DEMO_MISSIONS,
+  DEMO_REWARDS,
+} from "@/data/mockData";
+import {
+  getLevelFromXp,
+  type DemoClaimRecord,
+  type DemoLeaderboardPlayer,
+  type DemoMission,
+  type DemoPlayer,
+  type DemoRewardItem,
+} from "@/types/foundation";
+
+const STORAGE_KEY = "smk_adventure_foundation_player_v1";
+
+/**
+ * Abstraction interface for Player & Progress storage.
+ * Currently backed by localStorage + local mock data for Foundation V1.
+ * Can be swapped cleanly to a Cloudflare D1 / Supabase repository in the next phase
+ * without rewriting UI components.
+ */
+export interface AdventureRepository {
+  getPlayer(): DemoPlayer | null;
+  registerPlayer(nickname: string, avatarId: string): DemoPlayer;
+  clearPlayer(): void;
+  completeGame(gameId: string, correctCount: number, totalQuestions: number): {
+    player: DemoPlayer;
+    xpEarned: number;
+    pointsEarned: number;
+    alreadyCompleted: boolean;
+    newlyUnlockedBadgeIds: string[];
+  };
+  claimMission(missionId: string): {
+    player: DemoPlayer;
+    claimed: boolean;
+    message: string;
+  };
+  redeemReward(rewardId: string): {
+    player: DemoPlayer;
+    claim?: DemoClaimRecord;
+    error?: string;
+  };
+  spinDemoWheel(): {
+    player: DemoPlayer;
+    reward?: DemoRewardItem;
+    claim?: DemoClaimRecord;
+    error?: string;
+  };
+  getLeaderboard(): DemoLeaderboardPlayer[];
+  getMissionProgress(player: DemoPlayer, mission: DemoMission): number;
+}
+
+function makeDemoCode(prefix: string): string {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let out = "";
+  for (let i = 0; i < 6; i++) {
+    out += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return `${prefix}-DEMO-${out}`;
+}
+
+function evaluateBadges(player: DemoPlayer): string[] {
+  const completedSet = new Set(player.completedGameIds);
+  const worldsDone = new Set(
+    DEMO_GAMES.filter((g) => completedSet.has(g.id)).map((g) => g.worldSlug)
+  );
+  const earned = new Set(player.earnedBadgeIds);
+
+  if (completedSet.size >= 1) earned.add("badge-first");
+  if (worldsDone.has("dpib")) earned.add("badge-dpib");
+  if (worldsDone.has("titl")) earned.add("badge-titl");
+  if (worldsDone.has("tp")) earned.add("badge-tp");
+  if (worldsDone.size >= 3) earned.add("badge-master");
+  if (player.totalXp >= 250) earned.add("badge-grand");
+
+  return Array.from(earned);
+}
+
+class LocalStorageAdventureRepository implements AdventureRepository {
+  private save(player: DemoPlayer): DemoPlayer {
+    const synced: DemoPlayer = {
+      ...player,
+      level: getLevelFromXp(player.totalXp),
+      earnedBadgeIds: evaluateBadges(player),
+    };
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(synced));
+    }
+    return synced;
+  }
+
+  getPlayer(): DemoPlayer | null {
+    if (typeof window === "undefined") return null;
+    try {
+      const raw = window.localStorage.getItem(STORAGE_KEY);
+      if (!raw) return null;
+      return JSON.parse(raw) as DemoPlayer;
+    } catch {
+      return null;
+    }
+  }
+
+  registerPlayer(nickname: string, avatarId: string): DemoPlayer {
+    const clean = nickname.trim();
+    const player: DemoPlayer = {
+      id: `local-${Date.now()}`,
+      nickname: clean,
+      avatarId,
+      totalXp: 20, // Welcome starter XP
+      rewardPoints: 15, // Welcome starter points
+      level: 1,
+      spinTickets: 1, // 1 demo spin ticket so students can try the wheel
+      completedGameIds: [],
+      claimedMissionIds: [],
+      earnedBadgeIds: [],
+      redeemedRewards: [],
+      createdAt: new Date().toISOString(),
+    };
+    return this.save(player);
+  }
+
+  clearPlayer(): void {
+    if (typeof window !== "undefined") {
+      window.localStorage.removeItem(STORAGE_KEY);
+    }
+  }
+
+  getMissionProgress(player: DemoPlayer, mission: DemoMission): number {
+    const completedSet = new Set(player.completedGameIds);
+    const doneGames = DEMO_GAMES.filter((g) => completedSet.has(g.id));
+    if (mission.targetType === "games_any") return Math.min(doneGames.length, mission.targetCount);
+    if (mission.targetType === "world_dpib")
+      return doneGames.some((g) => g.worldSlug === "dpib") ? 1 : 0;
+    if (mission.targetType === "world_titl")
+      return doneGames.some((g) => g.worldSlug === "titl") ? 1 : 0;
+    if (mission.targetType === "world_tp")
+      return doneGames.some((g) => g.worldSlug === "tp") ? 1 : 0;
+    if (mission.targetType === "all_worlds") {
+      const worlds = new Set(doneGames.map((g) => g.worldSlug));
+      return Math.min(worlds.size, mission.targetCount);
+    }
+    return 0;
+  }
+
+  completeGame(gameId: string, correctCount: number, totalQuestions: number) {
+    const current = this.getPlayer();
+    if (!current) {
+      throw new Error("Pemain belum terdaftar");
+    }
+    const game = DEMO_GAMES.find((g) => g.id === gameId);
+    if (!game) {
+      throw new Error("Game tidak ditemukan");
+    }
+
+    const alreadyCompleted = current.completedGameIds.includes(gameId);
+    const prevBadges = new Set(current.earnedBadgeIds);
+
+    const ratio = totalQuestions > 0 ? correctCount / totalQuestions : 0;
+    const xpEarned = alreadyCompleted ? 0 : Math.round(game.xpReward * (0.5 + 0.5 * ratio));
+    const pointsEarned = alreadyCompleted ? 0 : Math.round(game.pointReward * (0.5 + 0.5 * ratio));
+
+    const updated = this.save({
+      ...current,
+      totalXp: current.totalXp + xpEarned,
+      rewardPoints: current.rewardPoints + pointsEarned,
+      completedGameIds: alreadyCompleted
+        ? current.completedGameIds
+        : [...current.completedGameIds, gameId],
+    });
+
+    const newlyUnlockedBadgeIds = updated.earnedBadgeIds.filter((b) => !prevBadges.has(b));
+
+    return {
+      player: updated,
+      xpEarned,
+      pointsEarned,
+      alreadyCompleted,
+      newlyUnlockedBadgeIds,
+    };
+  }
+
+  claimMission(missionId: string) {
+    const current = this.getPlayer();
+    if (!current) throw new Error("Pemain belum terdaftar");
+
+    const mission = DEMO_MISSIONS.find((m) => m.id === missionId);
+    if (!mission) {
+      return { player: current, claimed: false, message: "Misi tidak ditemukan." };
+    }
+    if (current.claimedMissionIds.includes(missionId)) {
+      return { player: current, claimed: false, message: "Misi sudah diklaim." };
+    }
+    const prog = this.getMissionProgress(current, mission);
+    if (prog < mission.targetCount) {
+      return { player: current, claimed: false, message: "Misi belum selesai." };
+    }
+
+    const updated = this.save({
+      ...current,
+      totalXp: current.totalXp + mission.xpReward,
+      rewardPoints: current.rewardPoints + mission.pointReward,
+      spinTickets: current.spinTickets + (mission.grantsSpin ? 1 : 0),
+      claimedMissionIds: [...current.claimedMissionIds, missionId],
+    });
+
+    return {
+      player: updated,
+      claimed: true,
+      message: `Klaim berhasil! +${mission.xpReward} XP, +${mission.pointReward} Poin${
+        mission.grantsSpin ? " & +1 Tiket Spin!" : "."
+      }`,
+    };
+  }
+
+  redeemReward(rewardId: string) {
+    const current = this.getPlayer();
+    if (!current) throw new Error("Pemain belum terdaftar");
+
+    const reward = DEMO_REWARDS.find((r) => r.id === rewardId);
+    if (!reward) return { player: current, error: "Hadiah tidak ditemukan." };
+    if (current.rewardPoints < reward.pointCost) {
+      return {
+        player: current,
+        error: `Poin belum cukup! Kamu butuh ${reward.pointCost} poin.`,
+      };
+    }
+
+    const claim: DemoClaimRecord = {
+      id: `claim-${Date.now()}`,
+      rewardId: reward.id,
+      rewardName: reward.name,
+      source: "redeem",
+      demoCode: makeDemoCode("RDM"),
+      createdAt: new Date().toISOString(),
+    };
+
+    const updated = this.save({
+      ...current,
+      rewardPoints: current.rewardPoints - reward.pointCost,
+      redeemedRewards: [claim, ...current.redeemedRewards],
+    });
+
+    return { player: updated, claim };
+  }
+
+  spinDemoWheel() {
+    const current = this.getPlayer();
+    if (!current) throw new Error("Pemain belum terdaftar");
+    if (current.spinTickets <= 0) {
+      return {
+        player: current,
+        error: "Tiket Spin habis! Selesaikan & klaim misi untuk mendapat tiket Spin demo.",
+      };
+    }
+
+    const weights = [40, 30, 18, 9, 3];
+    const total = weights.reduce((a, b) => a + b, 0);
+    let roll = Math.random() * total;
+    let chosen = DEMO_REWARDS[0];
+    for (let i = 0; i < DEMO_REWARDS.length; i++) {
+      roll -= weights[i] ?? 5;
+      if (roll <= 0) {
+        chosen = DEMO_REWARDS[i];
+        break;
+      }
+    }
+
+    const claim: DemoClaimRecord = {
+      id: `spin-${Date.now()}`,
+      rewardId: chosen.id,
+      rewardName: chosen.name,
+      source: "spin",
+      demoCode: makeDemoCode("SPN"),
+      createdAt: new Date().toISOString(),
+    };
+
+    const updated = this.save({
+      ...current,
+      spinTickets: current.spinTickets - 1,
+      redeemedRewards: [claim, ...current.redeemedRewards],
+    });
+
+    return { player: updated, reward: chosen, claim };
+  }
+
+  getLeaderboard(): DemoLeaderboardPlayer[] {
+    const current = this.getPlayer();
+    const list: DemoLeaderboardPlayer[] = [...DEMO_LEADERBOARD_SEED];
+    if (current) {
+      list.push({
+        id: current.id,
+        nickname: current.nickname,
+        avatarId: current.avatarId,
+        totalXp: current.totalXp,
+        level: current.level,
+        badgeCount: current.earnedBadgeIds.length,
+        isCurrentUser: true,
+      });
+    }
+    return list.sort((a, b) => b.totalXp - a.totalXp);
+  }
+}
+
+export const adventureRepo: AdventureRepository = new LocalStorageAdventureRepository();

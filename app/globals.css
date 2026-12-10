@@ -1,0 +1,116 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: dark;
+  --bg-deep: #070b1e;
+  --neon-cyan: #22d3ee;
+  --neon-blue: #3b82f6;
+  --neon-violet: #a855f7;
+  --neon-pink: #f472b6;
+  --neon-amber: #fbbf24;
+  --neon-emerald: #34d399;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-deep);
+  color: #f8fafc;
+  font-family:
+    "Plus Jakarta Sans", "Nunito", Inter, ui-sans-serif, system-ui, -apple-system, sans-serif;
+  min-height: 100dvh;
+  overflow-x: hidden;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.cyber-grid {
+  background-color: #070b1e;
+  background-image:
+    radial-gradient(circle at 12% 10%, rgba(34, 211, 238, 0.24), transparent 38%),
+    radial-gradient(circle at 88% 14%, rgba(168, 85, 247, 0.26), transparent 40%),
+    radial-gradient(circle at 75% 65%, rgba(244, 114, 182, 0.16), transparent 40%),
+    radial-gradient(circle at 20% 85%, rgba(251, 191, 36, 0.14), transparent 42%),
+    linear-gradient(rgba(148, 163, 184, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(148, 163, 184, 0.05) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 100% 100%, 100% 100%, 34px 34px, 34px 34px;
+}
+
+.glass-card {
+  background: linear-gradient(155deg, rgba(22, 33, 66, 0.82), rgba(11, 17, 38, 0.88));
+  backdrop-filter: blur(16px);
+  border: 1.5px solid rgba(148, 163, 184, 0.22);
+  box-shadow: 0 10px 30px rgba(2, 6, 23, 0.55);
+}
+
+.neon-border-cyan {
+  border-color: rgba(34, 211, 238, 0.55);
+  box-shadow: 0 0 28px rgba(34, 211, 238, 0.22);
+}
+
+.neon-border-amber {
+  border-color: rgba(251, 191, 36, 0.55);
+  box-shadow: 0 0 28px rgba(251, 191, 36, 0.2);
+}
+
+.neon-border-violet {
+  border-color: rgba(168, 85, 247, 0.55);
+  box-shadow: 0 0 28px rgba(168, 85, 247, 0.24);
+}
+
+.text-gradient-neon {
+  background: linear-gradient(135deg, #38bdf8 0%, #f472b6 48%, #fbbf24 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+/* Chunky 3D tactile mobile game buttons (Duolingo / Brawl Stars feel) */
+.game-btn-cyan {
+  background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%);
+  border-bottom: 4px solid #075985;
+  box-shadow: 0 8px 22px rgba(14, 165, 233, 0.35);
+  transition: transform 0.1s ease, filter 0.15s ease;
+}
+.game-btn-cyan:active {
+  transform: translateY(3px);
+  border-bottom-width: 1px;
+}
+
+.game-btn-gold {
+  background: linear-gradient(180deg, #fde047 0%, #f59e0b 100%);
+  border-bottom: 4px solid #b45309;
+  box-shadow: 0 8px 22px rgba(245, 158, 11, 0.35);
+  transition: transform 0.1s ease, filter 0.15s ease;
+}
+.game-btn-gold:active {
+  transform: translateY(3px);
+  border-bottom-width: 1px;
+}
+
+.game-btn-violet {
+  background: linear-gradient(180deg, #c084fc 0%, #7c3aed 100%);
+  border-bottom: 4px solid #4c1d95;
+  box-shadow: 0 8px 22px rgba(139, 92, 246, 0.35);
+  transition: transform 0.1s ease, filter 0.15s ease;
+}
+.game-btn-violet:active {
+  transform: translateY(3px);
+  border-bottom-width: 1px;
+}
+
+@keyframes pulse-glow {
+  0%, 100% {
+    box-shadow: 0 0 18px rgba(56, 189, 248, 0.45), 0 0 36px rgba(244, 114, 182, 0.25);
+  }
+  50% {
+    box-shadow: 0 0 30px rgba(56, 189, 248, 0.8), 0 0 56px rgba(244, 114, 182, 0.45);
+  }
+}
+
+.animate-neon-pulse {
+  animation: pulse-glow 2.4s ease-in-out infinite;
+}
