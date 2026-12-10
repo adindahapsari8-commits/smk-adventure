@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { BookOpen, Compass, Gamepad2, Gift, UserPlus, Volume2, VolumeX, X } from "lucide-react";
 import { gameSfx } from "@/lib/audio/sfx";
@@ -46,8 +47,14 @@ const GUIDE_STEPS = [
 
 export function HowToPlayButton({ compact = false }: { compact?: boolean }) {
   const [open, setOpen] = useState(false);
+  const [mounted, setMounted] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const [activeStep, setActiveStep] = useState<number | null>(null);
+
+  useEffect(() => {
+    setMounted(true);
+    return () => stopVoice();
+  }, []);
 
   function stopVoice() {
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
@@ -56,10 +63,6 @@ export function HowToPlayButton({ compact = false }: { compact?: boolean }) {
     setSpeaking(false);
     setActiveStep(null);
   }
-
-  useEffect(() => {
-    return () => stopVoice();
-  }, []);
 
   function speakAllSteps() {
     if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
@@ -103,6 +106,108 @@ export function HowToPlayButton({ compact = false }: { compact?: boolean }) {
     setOpen(false);
   }
 
+  const modalContent = (
+    <AnimatePresence>
+      {open && (
+        <div
+          className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-3 sm:p-4 bg-slate-950/85 backdrop-blur-md"
+          onClick={handleClose}
+        >
+          <motion.div
+            initial={{ opacity: 0, y: 24, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 24, scale: 0.96 }}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md max-h-[86dvh] glass-card neon-border-cyan rounded-3xl flex flex-col overflow-hidden"
+          >
+            {/* Sticky Modal Header */}
+            <div className="px-5 pt-4 pb-3 border-b border-slate-800/90 flex items-center justify-between gap-2 shrink-0 bg-slate-950/60">
+              <div>
+                <p className="text-[10px] font-black uppercase tracking-widest text-cyan-400">
+                  Panduan Resmi SPMB SMKNUS
+                </p>
+                <h2 className="text-base sm:text-lg font-black text-white">
+                  Cara Main SMK Adventure
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={handleClose}
+                aria-label="Tutup panduan"
+                className="p-2 rounded-xl bg-slate-900 border border-slate-700 text-slate-200 hover:text-white shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Scrollable Body starting cleanly at Voice Button + Step 1 */}
+            <div className="p-4 sm:p-5 overflow-y-auto flex flex-col gap-3 flex-1">
+              <button
+                type="button"
+                onClick={speakAllSteps}
+                className={`w-full py-3 px-4 rounded-2xl font-black text-xs flex items-center justify-center gap-2 transition shrink-0 ${
+                  speaking
+                    ? "bg-rose-500/25 border-2 border-rose-400 text-rose-100"
+                    : "game-btn-gold text-slate-950"
+                }`}
+              >
+                {speaking ? (
+                  <>
+                    <VolumeX className="w-4 h-4" />
+                    Hentikan Suara Pemandu
+                  </>
+                ) : (
+                  <>
+                    <Volume2 className="w-4 h-4" />
+                    🔊 Dengarkan Panduan dengan Suara (ID)
+                  </>
+                )}
+              </button>
+
+              {GUIDE_STEPS.map((step, idx) => {
+                const Icon = step.icon;
+                const isActive = activeStep === idx;
+                return (
+                  <div
+                    key={step.num}
+                    className={`rounded-2xl p-3.5 border bg-gradient-to-br transition ${step.accent} ${
+                      isActive ? "ring-2 ring-amber-300 scale-[1.01]" : ""
+                    }`}
+                  >
+                    <div className="flex items-start gap-3">
+                      <div className="w-9 h-9 rounded-xl bg-slate-950/85 border border-white/15 flex items-center justify-center shrink-0">
+                        <Icon className="w-5 h-5" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-black text-white">
+                          Langkah {step.num}: {step.title}
+                        </p>
+                        <p className="text-[11px] text-slate-200 mt-1 leading-relaxed">
+                          {step.desc}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Sticky Footer Button */}
+            <div className="p-4 pt-3 border-t border-slate-800/90 shrink-0 bg-slate-950/60">
+              <button
+                type="button"
+                onClick={handleClose}
+                className="game-btn-cyan w-full py-3 rounded-2xl text-slate-950 font-black text-xs"
+              >
+                Siap! Ayo Mulai Main! 🚀
+              </button>
+            </div>
+          </motion.div>
+        </div>
+      )}
+    </AnimatePresence>
+  );
+
   return (
     <>
       <button
@@ -118,96 +223,7 @@ export function HowToPlayButton({ compact = false }: { compact?: boolean }) {
         <span>{compact ? "Panduan" : "Panduan Cara Main (Teks & Suara)"}</span>
       </button>
 
-      <AnimatePresence>
-        {open && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.92, y: 12 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.92, y: 12 }}
-              className="w-full max-w-md max-h-[88dvh] overflow-y-auto glass-card neon-border-cyan rounded-3xl p-5 flex flex-col gap-4"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <p className="text-[10px] font-black uppercase tracking-widest text-cyan-400">
-                    Panduan Resmi SPMB SMKNUS
-                  </p>
-                  <h2 className="text-lg font-black text-white">Cara Main SMK Adventure</h2>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleClose}
-                  aria-label="Tutup panduan"
-                  className="p-2 rounded-xl bg-slate-900 border border-slate-700 text-slate-300 hover:text-white"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              {/* Voice Narration Button */}
-              <button
-                type="button"
-                onClick={speakAllSteps}
-                className={`w-full py-3 px-4 rounded-2xl font-black text-xs flex items-center justify-center gap-2 transition ${
-                  speaking
-                    ? "bg-rose-500/25 border-2 border-rose-400 text-rose-100"
-                    : "game-btn-gold text-slate-950"
-                }`}
-              >
-                {speaking ? (
-                  <>
-                    <VolumeX className="w-4 h-4" />
-                    Hentikan Suara Pemandu
-                  </>
-                ) : (
-                  <>
-                    <Volume2 className="w-4 h-4" />
-                    🔊 Dengarkan Panduan dengan Suara (Bahasa Indonesia)
-                  </>
-                )}
-              </button>
-
-              {/* 4 Clear Visual Steps */}
-              <div className="flex flex-col gap-2.5">
-                {GUIDE_STEPS.map((step, idx) => {
-                  const Icon = step.icon;
-                  const isActive = activeStep === idx;
-                  return (
-                    <div
-                      key={step.num}
-                      className={`rounded-2xl p-3.5 border bg-gradient-to-br transition ${step.accent} ${
-                        isActive ? "ring-2 ring-amber-300 scale-[1.01]" : ""
-                      }`}
-                    >
-                      <div className="flex items-start gap-3">
-                        <div className="w-9 h-9 rounded-xl bg-slate-950/85 border border-white/15 flex items-center justify-center shrink-0">
-                          <Icon className="w-5 h-5" />
-                        </div>
-                        <div className="min-w-0">
-                          <p className="text-xs font-black text-white">
-                            Langkah {step.num}: {step.title}
-                          </p>
-                          <p className="text-[11px] text-slate-200 mt-1 leading-relaxed">
-                            {step.desc}
-                          </p>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              <button
-                type="button"
-                onClick={handleClose}
-                className="game-btn-cyan w-full py-3 rounded-2xl text-slate-950 font-black text-xs"
-              >
-                Siap! Ayo Mulai Main! 🚀
-              </button>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
+      {mounted && createPortal(modalContent, document.body)}
     </>
   );
 }
