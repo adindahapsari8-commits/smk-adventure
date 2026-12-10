@@ -3,10 +3,12 @@ import {
   DEMO_LEADERBOARD_SEED,
   DEMO_MISSIONS,
   DEMO_REWARDS,
+  SCHOOL_INFO,
 } from "@/data/mockData";
 import {
   getLevelFromXp,
   type DemoClaimRecord,
+  type DemoGame,
   type DemoLeaderboardPlayer,
   type DemoMission,
   type DemoPlayer,
@@ -14,6 +16,50 @@ import {
 } from "@/types/foundation";
 
 const STORAGE_KEY = "smk_adventure_foundation_player_v1";
+const ADMIN_OVERRIDES_KEY = "smk_adventure_admin_overrides_v1";
+
+export interface AdminOverrides {
+  schoolInfo?: typeof SCHOOL_INFO;
+  games?: Record<string, { title: string; description: string; xpReward: number; pointReward: number }>;
+  rewards?: DemoRewardItem[];
+}
+
+export function getAdminOverrides(): AdminOverrides {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage.getItem(ADMIN_OVERRIDES_KEY);
+    return raw ? (JSON.parse(raw) as AdminOverrides) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function saveAdminOverrides(next: AdminOverrides): void {
+  if (typeof window !== "undefined") {
+    window.localStorage.setItem(ADMIN_OVERRIDES_KEY, JSON.stringify(next));
+  }
+}
+
+export function resetAdminOverrides(): void {
+  if (typeof window !== "undefined") {
+    window.localStorage.removeItem(ADMIN_OVERRIDES_KEY);
+  }
+}
+
+export function getEffectiveSchoolInfo() {
+  const ov = getAdminOverrides();
+  return ov.schoolInfo ? { ...SCHOOL_INFO, ...ov.schoolInfo } : SCHOOL_INFO;
+}
+
+export function getEffectiveGames(): DemoGame[] {
+  const ov = getAdminOverrides().games ?? {};
+  return DEMO_GAMES.map((g) => (ov[g.id] ? { ...g, ...ov[g.id] } : g));
+}
+
+export function getEffectiveRewards(): DemoRewardItem[] {
+  const ov = getAdminOverrides();
+  return ov.rewards && ov.rewards.length > 0 ? ov.rewards : DEMO_REWARDS;
+}
 
 /**
  * Abstraction interface for Player & Progress storage.

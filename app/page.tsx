@@ -18,7 +18,7 @@ import {
 import { LiveActivityTicker } from "@/components/gaming/GameAtmosphere";
 import { HowToPlayButton } from "@/components/gaming/HowToPlayGuide";
 import { DEMO_WORLDS, SCHOOL_INFO } from "@/data/mockData";
-import { adventureRepo } from "@/lib/storage/repository";
+import { adventureRepo, getEffectiveSchoolInfo } from "@/lib/storage/repository";
 import type { DemoPlayer } from "@/types/foundation";
 
 const HOW_TO_PLAY = [
@@ -47,9 +47,11 @@ const HOW_TO_PLAY = [
 
 export default function LandingPage() {
   const [existingPlayer, setExistingPlayer] = useState<DemoPlayer | null>(null);
+  const [schoolInfo, setSchoolInfo] = useState(SCHOOL_INFO);
 
   useEffect(() => {
     setExistingPlayer(adventureRepo.getPlayer());
+    setSchoolInfo(getEffectiveSchoolInfo());
   }, []);
 
   return (
@@ -65,7 +67,7 @@ export default function LandingPage() {
             />
             <div>
               <p className="text-sm font-black tracking-tight text-white">SMK ADVENTURE</p>
-              <p className="text-[11px] font-bold text-cyan-300">{SCHOOL_INFO.name}</p>
+              <p className="text-[11px] font-bold text-cyan-300">{schoolInfo.name}</p>
             </div>
           </div>
           <Link
@@ -225,15 +227,19 @@ export default function LandingPage() {
 
         {/* Footer */}
         <footer className="glass-card rounded-2xl p-4 text-center flex flex-col items-center gap-1.5">
-          <p className="text-xs font-black text-white">{SCHOOL_INFO.name}</p>
+          <p className="text-xs font-black text-white">{schoolInfo.name}</p>
           <p className="text-[11px] text-slate-300 flex items-center justify-center gap-1">
             <MapPin className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-            {SCHOOL_INFO.address}
+            {schoolInfo.address}
           </p>
-          <p className="text-[11px] font-bold text-amber-300">{SCHOOL_INFO.ppdbHighlight}</p>
-          <p className="text-[10px] text-slate-500 pt-1">
-            SMK ADVENTURE — Foundation V1 (Mode Demo Lokal)
-          </p>
+          <p className="text-[11px] font-bold text-amber-300">{schoolInfo.ppdbHighlight}</p>
+          <div className="pt-2 flex items-center gap-3 text-[11px] text-slate-400">
+            <Link href="/admin" className="text-violet-300 font-bold hover:underline">
+              🔐 Login Admin
+            </Link>
+            <span>•</span>
+            <span>{schoolInfo.instagram}</span>
+          </div>
         </footer>
       </main>
     </div>

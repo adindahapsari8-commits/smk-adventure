@@ -21,15 +21,17 @@ import {
 } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { DEMO_GAMES, DEMO_WORLDS } from "@/data/mockData";
-import { adventureRepo } from "@/lib/storage/repository";
-import type { DemoPlayer } from "@/types/foundation";
+import { adventureRepo, getEffectiveGames } from "@/lib/storage/repository";
+import type { DemoGame, DemoPlayer } from "@/types/foundation";
 
 export default function WorldDetailPage() {
   const params = useParams<{ slug: string }>();
   const [player, setPlayer] = useState<DemoPlayer | null>(null);
+  const [allGames, setAllGames] = useState<DemoGame[]>(DEMO_GAMES);
 
   useEffect(() => {
     setPlayer(adventureRepo.getPlayer());
+    setAllGames(getEffectiveGames());
   }, []);
 
   const world = DEMO_WORLDS.find((w) => w.slug === params?.slug);
@@ -53,7 +55,7 @@ export default function WorldDetailPage() {
     );
   }
 
-  const games = DEMO_GAMES.filter((g) => g.worldSlug === world.slug);
+  const games = allGames.filter((g) => g.worldSlug === world.slug);
   const completedInWorld = player
     ? games.filter((g) => player.completedGameIds.includes(g.id)).length
     : 0;

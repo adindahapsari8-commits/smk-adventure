@@ -7,9 +7,9 @@ import { AlertTriangle, Coins, Gift, Sparkles, Ticket } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { ConfettiBurst } from "@/components/gaming/GameAtmosphere";
 import { DEMO_REWARDS } from "@/data/mockData";
-import { adventureRepo } from "@/lib/storage/repository";
+import { adventureRepo, getEffectiveRewards } from "@/lib/storage/repository";
 import { gameSfx } from "@/lib/audio/sfx";
-import type { DemoPlayer } from "@/types/foundation";
+import type { DemoPlayer, DemoRewardItem } from "@/types/foundation";
 
 const WHEEL_SEGMENTS = [
   { id: "rew-sticker", label: "Stiker", emoji: "✨", color: "#0284c7" },
@@ -34,6 +34,7 @@ function slicePath(cx: number, cy: number, r: number, startAngle: number, endAng
 export default function RewardsPage() {
   const router = useRouter();
   const [player, setPlayer] = useState<DemoPlayer | null>(null);
+  const [rewardsList, setRewardsList] = useState<DemoRewardItem[]>(DEMO_REWARDS);
   const [ready, setReady] = useState(false);
   const [spinning, setSpinning] = useState(false);
   const [wheelAngle, setWheelAngle] = useState(0);
@@ -47,6 +48,7 @@ export default function RewardsPage() {
       return;
     }
     setPlayer(p);
+    setRewardsList(getEffectiveRewards());
     setReady(true);
   }, [router]);
 
@@ -258,7 +260,7 @@ export default function RewardsPage() {
           <h2 className="text-sm font-black uppercase tracking-wider text-white px-1">
             Daftar Hadiah Demo
           </h2>
-          {DEMO_REWARDS.map((item) => {
+          {rewardsList.map((item) => {
             const canAfford = player.rewardPoints >= item.pointCost;
             return (
               <div
