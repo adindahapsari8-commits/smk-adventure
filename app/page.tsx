@@ -16,6 +16,7 @@ import {
   UserPlus,
 } from "lucide-react";
 import { LiveActivityTicker } from "@/components/gaming/GameAtmosphere";
+import { HowToPlayButton } from "@/components/gaming/HowToPlayGuide";
 import { DEMO_WORLDS, SCHOOL_INFO } from "@/data/mockData";
 import { adventureRepo } from "@/lib/storage/repository";
 import type { DemoPlayer } from "@/types/foundation";
@@ -57,9 +58,11 @@ export default function LandingPage() {
         {/* Top Game Bar */}
         <header className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-cyan-400 via-fuchsia-500 to-amber-400 flex items-center justify-center font-black text-slate-950 shadow-lg shadow-cyan-500/30">
-              SA
-            </div>
+            <img
+              src="/icons/spmb-smknus-icon.jpg"
+              alt="Icon Game SPMB SMKNUS"
+              className="w-10 h-10 rounded-2xl object-cover border-2 border-cyan-400/60 shadow-lg shadow-cyan-500/30"
+            />
             <div>
               <p className="text-sm font-black tracking-tight text-white">SMK ADVENTURE</p>
               <p className="text-[11px] font-bold text-cyan-300">{SCHOOL_INFO.name}</p>
@@ -137,10 +140,13 @@ export default function LandingPage() {
               </Link>
             </div>
 
-            <p className="mt-4 text-[11px] text-slate-400 flex items-center justify-center gap-1.5">
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-              Gratis • Tanpa data sensitif • Langsung main di HP!
-            </p>
+            <div className="mt-4 flex flex-col items-center gap-2.5">
+              <HowToPlayButton />
+              <p className="text-[11px] text-slate-400 flex items-center justify-center gap-1.5">
+                <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+                Gratis • Tanpa data sensitif • Langsung main di HP!
+              </p>
+            </div>
           </div>
         </motion.section>
 

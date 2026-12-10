@@ -1,23 +1,23 @@
 {
-  "name": "SMK ADVENTURE",
+  "name": "SMK ADVENTURE • SPMB SMKNUS",
   "short_name": "SMK Adventure",
-  "description": "Explore • Play • Challenge • Win! Platform gamifikasi eksplorasi jurusan DPIB, TITL, dan Teknik Pemesinan.",
+  "description": "Explore • Play • Challenge • Win! Game SPMB SMKNUS untuk eksplorasi jurusan DPIB, TITL, dan Teknik Pemesinan.",
   "start_url": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#050816",
+  "background_color": "#070b1e",
   "theme_color": "#06b6d4",
   "lang": "id",
   "icons": [
     {
-      "src": "/icons/icon-192.svg",
-      "sizes": "192x192",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "src": "/icons/spmb-smknus-icon.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg",
+      "purpose": "any"
     },
     {
-      "src": "/icons/icon-512.svg",
-      "sizes": "512x512",
+      "src": "/icons/icon-192.svg",
+      "sizes": "192x192",
       "type": "image/svg+xml",
       "purpose": "any maskable"
     }

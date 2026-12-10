@@ -493,9 +493,9 @@ export const DEMO_REWARDS: DemoRewardItem[] = [
 ];
 
 export const SCHOOL_INFO = {
-  name: "SMK Teknologi Nusantara",
+  name: "SPMB SMKNUS • SMK Nusantara",
   tagline: "Explore • Play • Challenge • Win!",
-  address: "Jl. Pendidikan Teknologi No. 14, Kota Nusantara",
-  ppdbHighlight: "Pendaftaran PPDB 2026/2027 Dibuka — Kunjungi Stand Promosi Kami!",
-  instagram: "@smkteknologinusantara",
+  address: "Stand Promosi SPMB SMKNUS — Jurusan DPIB, TITL & Teknik Pemesinan",
+  ppdbHighlight: "Pendaftaran SPMB SMKNUS Dibuka — Mainkan Gamenya & Kunjungi Stand Kami!",
+  instagram: "@smknusantara",
 };
