@@ -154,10 +154,10 @@ class LocalStorageAdventureRepository implements AdventureRepository {
       id: `local-${Date.now()}`,
       nickname: clean,
       avatarId,
-      totalXp: 20, // Welcome starter XP
-      rewardPoints: 15, // Welcome starter points
+      totalXp: 0,
+      rewardPoints: 0,
       level: 1,
-      spinTickets: 1, // 1 demo spin ticket so students can try the wheel
+      spinTickets: 0,
       completedGameIds: [],
       claimedMissionIds: [],
       earnedBadgeIds: [],

@@ -51,10 +51,11 @@ export function FloatingParticles() {
 }
 
 const TICKER_MESSAGES = [
-  "🔥 RakaArsitek baru saja membuka Badge Young Architect!",
-  "⚡ NadiaVolt naik ke Level 3 di Pulau TITL!",
-  "⚙️ DimasCNC mencetak skor 100% di Tantangan CNC!",
-  "🎁 Selesaikan misi untuk mendapat Tiket Spin Wheel!",
+  "🎮 Selamat datang di SMK ADVENTURE • SPMB SMKNUS!",
+  "🏗️ Rakit Rumah 2 Lantai di Pulau DPIB untuk raih Badge Young Architect!",
+  "⚡ Nyalakan Panel K3 & Sambung Kabel PUIL di Pulau TITL!",
+  "⚙️ Jalankan Mesin CNC & Ukur Jangka Sorong di Pulau TP!",
+  "🎁 Selesaikan Misi Harian untuk dapat Tiket Spin Wheel!",
 ];
 
 export function LiveActivityTicker() {

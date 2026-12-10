@@ -434,15 +434,7 @@ export const DEMO_BADGES: DemoBadge[] = [
   },
 ];
 
-export const DEMO_LEADERBOARD_SEED: DemoLeaderboardPlayer[] = [
-  { id: "demo-1", nickname: "RakaArsitek", avatarId: "cyber-fox", totalXp: 340, level: 4, badgeCount: 6 },
-  { id: "demo-2", nickname: "NadiaVolt", avatarId: "volt-cat", totalXp: 295, level: 3, badgeCount: 5 },
-  { id: "demo-3", nickname: "DimasCNC", avatarId: "neon-bot", totalXp: 260, level: 3, badgeCount: 4 },
-  { id: "demo-4", nickname: "SalsaCraft", avatarId: "astro-owl", totalXp: 190, level: 2, badgeCount: 3 },
-  { id: "demo-5", nickname: "FajarTech", avatarId: "pixel-dragon", totalXp: 145, level: 2, badgeCount: 3 },
-  { id: "demo-6", nickname: "AuliaBuild", avatarId: "quantum-panda", totalXp: 110, level: 2, badgeCount: 2 },
-  { id: "demo-7", nickname: "BimaSpark", avatarId: "turbo-eagle", totalXp: 80, level: 1, badgeCount: 1 },
-];
+export const DEMO_LEADERBOARD_SEED: DemoLeaderboardPlayer[] = [];
 
 export const DEMO_REWARDS: DemoRewardItem[] = [
   {
