@@ -8,6 +8,7 @@ import {
   Flame,
   Gamepad2,
   Gift,
+  Lock,
   MapPin,
   Play,
   ShieldCheck,
@@ -70,13 +71,22 @@ export default function LandingPage() {
               <p className="text-[11px] font-bold text-cyan-300">{schoolInfo.name}</p>
             </div>
           </div>
-          <Link
-            href="/leaderboard"
-            className="glass-card neon-border-amber px-3.5 py-2 rounded-xl text-xs font-extrabold text-amber-200 hover:scale-105 transition flex items-center gap-1.5"
-          >
-            <Trophy className="w-4 h-4 text-amber-400" />
-            Ranking
-          </Link>
+          <div className="flex items-center gap-2 shrink-0">
+            <Link
+              href="/leaderboard"
+              className="glass-card neon-border-amber px-3 py-2 rounded-xl text-xs font-extrabold text-amber-200 hover:scale-105 transition flex items-center gap-1.5"
+            >
+              <Trophy className="w-3.5 h-3.5 text-amber-400" />
+              <span className="hidden xs:inline sm:inline">Ranking</span>
+            </Link>
+            <Link
+              href="/admin"
+              className="glass-card neon-border-violet px-3 py-2 rounded-xl text-xs font-extrabold text-violet-200 hover:scale-105 transition flex items-center gap-1.5"
+            >
+              <Lock className="w-3.5 h-3.5 text-violet-300" />
+              <span>Admin</span>
+            </Link>
+          </div>
         </header>
 
         {/* Live Ticker */}
@@ -233,13 +243,7 @@ export default function LandingPage() {
             {schoolInfo.address}
           </p>
           <p className="text-[11px] font-bold text-amber-300">{schoolInfo.ppdbHighlight}</p>
-          <div className="pt-2 flex items-center gap-3 text-[11px] text-slate-400">
-            <Link href="/admin" className="text-violet-300 font-bold hover:underline">
-              🔐 Login Admin
-            </Link>
-            <span>•</span>
-            <span>{schoolInfo.instagram}</span>
-          </div>
+          <p className="text-[10px] text-slate-400 pt-1">{schoolInfo.instagram}</p>
         </footer>
       </main>
     </div>

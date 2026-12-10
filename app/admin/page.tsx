@@ -3,11 +3,16 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import QRCode from "qrcode";
+import { motion, AnimatePresence } from "framer-motion";
 import {
+  CheckCircle2,
+  Compass,
   Download,
   Gamepad2,
   Gift,
   GraduationCap,
+  LayoutDashboard,
+  Loader2,
   Lock,
   LogOut,
   Plus,
@@ -15,8 +20,10 @@ import {
   RotateCcw,
   Save,
   Shield,
+  Sparkles,
+  Trash2,
 } from "lucide-react";
-import { DEMO_GAMES, DEMO_REWARDS, SCHOOL_INFO } from "@/data/mockData";
+import { DEMO_GAMES, DEMO_REWARDS, DEMO_WORLDS, SCHOOL_INFO } from "@/data/mockData";
 import {
   getAdminOverrides,
   getEffectiveGames,
@@ -29,13 +36,42 @@ import type { DemoGame, DemoRewardItem } from "@/types/foundation";
 
 const ADMIN_SESSION_KEY = "smk_adventure_admin_logged_in";
 
+type AdminTab = "dashboard" | "games" | "rewards" | "school" | "qr";
+
+const SIDEBAR_ITEMS: Array<{ id: AdminTab; label: string; icon: typeof LayoutDashboard }> = [
+  { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { id: "games", label: "Edit Permainan", icon: Gamepad2 },
+  { id: "rewards", label: "Edit Hadiah", icon: Gift },
+  { id: "school", label: "Info Sekolah", icon: GraduationCap },
+  { id: "qr", label: "QR Code Stand", icon: QrCode },
+];
+
+const containerVariants = {
+  hidden: { opacity: 0, y: 18 },
+  visible: {
+    opacity: 1,
+    y: 0,
+    transition: { duration: 0.35, ease: "easeOut" as const, staggerChildren: 0.06 },
+  },
+  exit: { opacity: 0, y: -12, transition: { duration: 0.2 } },
+};
+
+const itemVariants = {
+  hidden: { opacity: 0, y: 14 },
+  visible: { opacity: 1, y: 0, transition: { duration: 0.3, ease: "easeOut" as const } },
+};
+
 export default function AdminPage() {
   const [authed, setAuthed] = useState(false);
+  const [authTransition, setAuthTransition] = useState<"login" | "logout" | null>(null);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [loginErr, setLoginErr] = useState<string | null>(null);
 
-  const [tab, setTab] = useState<"games" | "rewards" | "school" | "qr">("games");
+  const [tab, setTab] = useState<AdminTab>("dashboard");
+  const [tabProgress, setTabProgress] = useState(false);
+  const [busyAction, setBusyAction] = useState<string | null>(null);
+
   const [games, setGames] = useState<DemoGame[]>(DEMO_GAMES);
   const [rewards, setRewards] = useState<DemoRewardItem[]>(DEMO_REWARDS);
   const [school, setSchool] = useState(SCHOOL_INFO);
@@ -59,23 +95,38 @@ export default function AdminPage() {
     QRCode.toDataURL(qrUrl, { width: 320, margin: 2 }).then(setQrImage).catch(() => {});
   }, [qrUrl]);
 
+  function switchTab(next: AdminTab) {
+    if (next === tab) return;
+    setTabProgress(true);
+    setTab(next);
+    setTimeout(() => setTabProgress(false), 320);
+  }
+
   function handleLogin(e: React.FormEvent) {
     e.preventDefault();
     const u = username.trim().toLowerCase();
     const p = password.trim();
     if (u === "admin" && (p === "smknus2026" || p === "admin123")) {
-      window.sessionStorage.setItem(ADMIN_SESSION_KEY, "1");
-      setAuthed(true);
       setLoginErr(null);
+      setAuthTransition("login");
+      setTimeout(() => {
+        window.sessionStorage.setItem(ADMIN_SESSION_KEY, "1");
+        setAuthed(true);
+        setAuthTransition(null);
+      }, 650);
     } else {
-      setLoginErr("Username atau password salah. Coba lagi.");
+      setLoginErr("Username atau password salah. Silakan periksa kembali.");
     }
   }
 
   function handleLogout() {
-    window.sessionStorage.removeItem(ADMIN_SESSION_KEY);
-    setAuthed(false);
-    setPassword("");
+    setAuthTransition("logout");
+    setTimeout(() => {
+      window.sessionStorage.removeItem(ADMIN_SESSION_KEY);
+      setAuthed(false);
+      setPassword("");
+      setAuthTransition(null);
+    }, 550);
   }
 
   function flash(msg: string) {
@@ -83,25 +134,59 @@ export default function AdminPage() {
     setTimeout(() => setToast(null), 3500);
   }
 
+  function runWithFeedback(actionKey: string, work: () => void, successMsg: string) {
+    setBusyAction(actionKey);
+    setTabProgress(true);
+    setTimeout(() => {
+      work();
+      setBusyAction(null);
+      setTabProgress(false);
+      flash(successMsg);
+    }, 320);
+  }
+
   function handleSaveGames() {
-    const ov = getAdminOverrides();
-    const map: NonNullable<typeof ov.games> = {};
-    for (const g of games) {
-      map[g.id] = {
-        title: g.title,
-        description: g.description,
-        xpReward: Number(g.xpReward) || 20,
-        pointReward: Number(g.pointReward) || 15,
-      };
-    }
-    saveAdminOverrides({ ...ov, games: map });
-    flash("✅ Pengaturan permainan berhasil disimpan!");
+    runWithFeedback(
+      "save-games",
+      () => {
+        const ov = getAdminOverrides();
+        const map: NonNullable<typeof ov.games> = {};
+        for (const g of games) {
+          map[g.id] = {
+            title: g.title,
+            description: g.description,
+            xpReward: Number(g.xpReward) || 20,
+            pointReward: Number(g.pointReward) || 15,
+          };
+        }
+        saveAdminOverrides({ ...ov, games: map });
+      },
+      "Pengaturan permainan berhasil disimpan!"
+    );
   }
 
   function handleSaveRewards() {
-    const ov = getAdminOverrides();
-    saveAdminOverrides({ ...ov, rewards });
-    flash("✅ Daftar hadiah & poin berhasil disimpan!");
+    runWithFeedback(
+      "save-rewards",
+      () => {
+        const ov = getAdminOverrides();
+        saveAdminOverrides({ ...ov, rewards });
+      },
+      "Daftar hadiah & poin berhasil diperbarui!"
+    );
+  }
+
+  function handleDeleteReward(id: string) {
+    runWithFeedback(
+      `del-${id}`,
+      () => {
+        const next = rewards.filter((r) => r.id !== id);
+        setRewards(next);
+        const ov = getAdminOverrides();
+        saveAdminOverrides({ ...ov, rewards: next });
+      },
+      "Hadiah berhasil dihapus!"
+    );
   }
 
   function handleAddReward() {
@@ -121,24 +206,50 @@ export default function AdminPage() {
 
   function handleSaveSchool(e: React.FormEvent) {
     e.preventDefault();
-    const ov = getAdminOverrides();
-    saveAdminOverrides({ ...ov, schoolInfo: school });
-    flash("✅ Profil sekolah & info SPMB berhasil disimpan!");
+    runWithFeedback(
+      "save-school",
+      () => {
+        const ov = getAdminOverrides();
+        saveAdminOverrides({ ...ov, schoolInfo: school });
+      },
+      "Profil sekolah & info SPMB berhasil disimpan!"
+    );
   }
 
   function handleResetAll() {
-    resetAdminOverrides();
-    setGames(DEMO_GAMES);
-    setRewards(DEMO_REWARDS);
-    setSchool(SCHOOL_INFO);
-    flash("🔄 Semua pengaturan dikembalikan ke default awal.");
+    runWithFeedback(
+      "reset",
+      () => {
+        resetAdminOverrides();
+        setGames(DEMO_GAMES);
+        setRewards(DEMO_REWARDS);
+        setSchool(SCHOOL_INFO);
+      },
+      "Semua pengaturan dikembalikan ke setelan awal."
+    );
+  }
+
+  // Center fullscreen loader ONLY for Login & Logout
+  if (authTransition) {
+    return (
+      <main className="min-h-dvh flex flex-col items-center justify-center gap-3 px-4">
+        <Loader2 className="w-10 h-10 text-cyan-400 animate-spin" />
+        <p className="text-sm font-black text-white">
+          {authTransition === "login" ? "Masuk ke Panel Admin..." : "Keluar dari Panel Admin..."}
+        </p>
+      </main>
+    );
   }
 
   if (!authed) {
     return (
       <main className="min-h-dvh mx-auto max-w-md px-4 flex flex-col justify-center gap-4">
-        <div className="glass-card neon-border-violet rounded-3xl p-6">
-          <div className="flex items-center gap-3 mb-4">
+        <motion.div
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="glass-card neon-border-violet rounded-3xl p-6 sm:p-7"
+        >
+          <div className="flex items-center gap-3 mb-5">
             <div className="w-11 h-11 rounded-2xl bg-violet-500/20 border border-violet-400/50 flex items-center justify-center">
               <Shield className="w-6 h-6 text-violet-300" />
             </div>
@@ -156,9 +267,10 @@ export default function AdminPage() {
               <input
                 type="text"
                 required
+                autoComplete="username"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="admin"
+                placeholder="Masukkan username admin"
                 className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-3 text-sm text-white focus:border-violet-400 focus:outline-none"
               />
             </div>
@@ -168,15 +280,16 @@ export default function AdminPage() {
               <input
                 type="password"
                 required
+                autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
+                placeholder="Masukkan password admin"
                 className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-3 text-sm text-white focus:border-violet-400 focus:outline-none"
               />
             </div>
 
             {loginErr && (
-              <p className="text-xs font-bold text-rose-200 bg-rose-500/20 border border-rose-400/50 rounded-xl p-2.5">
+              <p className="text-xs font-bold text-rose-200 bg-rose-500/20 border border-rose-400/50 rounded-xl p-3">
                 {loginErr}
               </p>
             )}
@@ -188,13 +301,8 @@ export default function AdminPage() {
               <Lock className="w-4 h-4" />
               MASUK PANEL ADMIN
             </button>
-
-            <p className="text-[11px] text-slate-400 text-center">
-              Login default: <code className="text-cyan-300 font-bold">admin</code> /{" "}
-              <code className="text-cyan-300 font-bold">smknus2026</code>
-            </p>
           </form>
-        </div>
+        </motion.div>
 
         <Link href="/" className="text-center text-xs font-bold text-slate-400 hover:text-cyan-300">
           ← Kembali ke Halaman Utama
@@ -204,305 +312,523 @@ export default function AdminPage() {
   }
 
   return (
-    <main className="min-h-dvh mx-auto max-w-3xl px-4 py-6 flex flex-col gap-5">
-      <header className="glass-card neon-border-violet rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <span className="text-[10px] font-black uppercase tracking-widest text-violet-300">
-            Admin Control Panel • SPMB SMKNUS
-          </span>
-          <h1 className="text-lg sm:text-xl font-black text-white flex items-center gap-2">
-            <Shield className="w-5 h-5 text-violet-400" />
-            Kelola SMK Adventure
-          </h1>
-        </div>
-        <div className="flex items-center gap-2">
-          <Link
-            href="/"
-            className="px-3 py-2 rounded-xl bg-cyan-500/15 border border-cyan-400/40 text-xs font-bold text-cyan-200"
-          >
-            Lihat Web
-          </Link>
-          <button
-            type="button"
-            onClick={handleResetAll}
-            className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-slate-300 flex items-center gap-1"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            Reset
-          </button>
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="px-3 py-2 rounded-xl bg-rose-500/20 border border-rose-400/50 text-xs font-black text-rose-200 flex items-center gap-1"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            Keluar
-          </button>
-        </div>
-      </header>
+    <div className="min-h-dvh flex flex-col">
+      {/* Top Progress Bar for Menu Switching & Background CRUD */}
+      <AnimatePresence>
+        {tabProgress && (
+          <motion.div
+            initial={{ scaleX: 0, opacity: 1 }}
+            animate={{ scaleX: 1, opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.3 }}
+            style={{ transformOrigin: "0% 50%" }}
+            className="fixed top-0 inset-x-0 z-[130] h-[3px] bg-gradient-to-r from-cyan-400 via-violet-400 to-amber-400 shadow-[0_0_12px_#22d3ee]"
+          />
+        )}
+      </AnimatePresence>
 
-      {/* Navigation Tabs */}
-      <nav className="flex flex-wrap gap-2">
-        {[
-          { id: "games", label: "Edit Permainan", icon: Gamepad2 },
-          { id: "rewards", label: "Edit Hadiah", icon: Gift },
-          { id: "school", label: "Info Sekolah", icon: GraduationCap },
-          { id: "qr", label: "QR Code Stand", icon: QrCode },
-        ].map((t) => {
-          const Icon = t.icon;
-          return (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setTab(t.id as typeof tab)}
-              className={`px-3.5 py-2 rounded-xl text-xs font-black flex items-center gap-1.5 border transition ${
-                tab === t.id
-                  ? "bg-violet-500/30 border-violet-400 text-white"
-                  : "bg-slate-950/75 border-slate-800 text-slate-400 hover:text-white"
-              }`}
-            >
-              <Icon className="w-4 h-4" />
-              {t.label}
-            </button>
-          );
-        })}
-      </nav>
-
-      {toast && (
-        <div className="rounded-2xl bg-emerald-500/20 border border-emerald-400 px-4 py-3 text-xs font-black text-emerald-100">
-          {toast}
-        </div>
-      )}
-
-      {/* TAB: EDIT GAMES */}
-      {tab === "games" && (
-        <section className="flex flex-col gap-3">
-          {games.map((g, idx) => (
-            <div key={g.id} className="glass-card rounded-2xl p-4 flex flex-col gap-2.5 text-xs">
-              <span className="text-[10px] font-black uppercase tracking-wider text-cyan-300">
-                {g.worldSlug.toUpperCase()} • {g.category}
-              </span>
-              <input
-                value={g.title}
-                onChange={(e) => {
-                  const next = [...games];
-                  next[idx] = { ...g, title: e.target.value };
-                  setGames(next);
-                }}
-                className="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-white font-bold"
+      {/* Responsive Desktop/iPad/Mobile Admin Shell */}
+      <div className="mx-auto w-full max-w-6xl px-4 py-5 flex-1 grid grid-cols-1 md:grid-cols-[240px_1fr] gap-5 items-start">
+        {/* Sidebar (Desktop & iPad) + Compact Top Nav (Mobile) */}
+        <aside className="glass-card neon-border-violet rounded-3xl p-4 md:sticky md:top-5 flex flex-col gap-4">
+          <div className="flex items-center justify-between md:justify-start gap-2.5">
+            <div className="flex items-center gap-2.5">
+              <img
+                src="/icons/spmb-smknus-icon.jpg"
+                alt="SMK Adventure"
+                className="w-9 h-9 rounded-xl object-cover border border-violet-400/50"
               />
-              <textarea
-                rows={2}
-                value={g.description}
-                onChange={(e) => {
-                  const next = [...games];
-                  next[idx] = { ...g, description: e.target.value };
-                  setGames(next);
-                }}
-                className="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-slate-200"
-              />
-              <div className="grid grid-cols-2 gap-2.5">
-                <label className="flex flex-col gap-1 text-slate-400 font-bold">
-                  Bonus XP
-                  <input
-                    type="number"
-                    value={g.xpReward}
-                    onChange={(e) => {
-                      const next = [...games];
-                      next[idx] = { ...g, xpReward: Number(e.target.value) };
-                      setGames(next);
-                    }}
-                    className="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-cyan-300 font-black"
-                  />
-                </label>
-                <label className="flex flex-col gap-1 text-slate-400 font-bold">
-                  Bonus Poin
-                  <input
-                    type="number"
-                    value={g.pointReward}
-                    onChange={(e) => {
-                      const next = [...games];
-                      next[idx] = { ...g, pointReward: Number(e.target.value) };
-                      setGames(next);
-                    }}
-                    className="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-amber-300 font-black"
-                  />
-                </label>
+              <div>
+                <p className="text-[10px] font-black uppercase tracking-widest text-violet-300">
+                  Admin Panel
+                </p>
+                <p className="text-xs font-black text-white">SMK ADVENTURE</p>
               </div>
             </div>
-          ))}
-          <button
-            type="button"
-            onClick={handleSaveGames}
-            className="game-btn-cyan py-3.5 rounded-2xl text-slate-950 font-black text-sm flex items-center justify-center gap-2"
-          >
-            <Save className="w-4 h-4" />
-            SIMPAN PERUBAHAN PERMAINAN
-          </button>
-        </section>
-      )}
-
-      {/* TAB: EDIT REWARDS */}
-      {tab === "rewards" && (
-        <section className="flex flex-col gap-3">
-          {rewards.map((r, idx) => (
-            <div key={r.id} className="glass-card rounded-2xl p-4 flex flex-col gap-2.5 text-xs">
-              <div className="grid grid-cols-4 gap-2">
-                <input
-                  value={r.emoji}
-                  onChange={(e) => {
-                    const next = [...rewards];
-                    next[idx] = { ...r, emoji: e.target.value };
-                    setRewards(next);
-                  }}
-                  className="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-center text-lg"
-                />
-                <input
-                  value={r.name}
-                  onChange={(e) => {
-                    const next = [...rewards];
-                    next[idx] = { ...r, name: e.target.value };
-                    setRewards(next);
-                  }}
-                  className="col-span-3 rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-white font-bold"
-                />
-              </div>
-              <input
-                value={r.description}
-                onChange={(e) => {
-                  const next = [...rewards];
-                  next[idx] = { ...r, description: e.target.value };
-                  setRewards(next);
-                }}
-                className="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-slate-300"
-              />
-              <div className="grid grid-cols-2 gap-2.5">
-                <label className="flex flex-col gap-1 text-slate-400 font-bold">
-                  Harga Poin
-                  <input
-                    type="number"
-                    value={r.pointCost}
-                    onChange={(e) => {
-                      const next = [...rewards];
-                      next[idx] = { ...r, pointCost: Number(e.target.value) };
-                      setRewards(next);
-                    }}
-                    className="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-amber-300 font-black"
-                  />
-                </label>
-                <label className="flex flex-col gap-1 text-slate-400 font-bold">
-                  Stok
-                  <input
-                    type="number"
-                    value={r.stock}
-                    onChange={(e) => {
-                      const next = [...rewards];
-                      next[idx] = { ...r, stock: Number(e.target.value) };
-                      setRewards(next);
-                    }}
-                    className="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-emerald-300 font-black"
-                  />
-                </label>
-              </div>
-            </div>
-          ))}
-
-          <div className="grid sm:grid-cols-2 gap-2.5">
             <button
               type="button"
-              onClick={handleAddReward}
-              className="py-3.5 rounded-2xl bg-slate-900 border border-slate-700 text-white font-black text-xs flex items-center justify-center gap-1.5"
+              onClick={handleLogout}
+              className="md:hidden px-3 py-1.5 rounded-xl bg-rose-500/20 border border-rose-400/50 text-xs font-black text-rose-200 flex items-center gap-1"
             >
-              <Plus className="w-4 h-4" />
-              Tambah Hadiah
-            </button>
-            <button
-              type="button"
-              onClick={handleSaveRewards}
-              className="game-btn-gold py-3.5 rounded-2xl text-slate-950 font-black text-xs flex items-center justify-center gap-1.5"
-            >
-              <Save className="w-4 h-4" />
-              Simpan Hadiah
+              <LogOut className="w-3.5 h-3.5" />
+              Keluar
             </button>
           </div>
-        </section>
-      )}
 
-      {/* TAB: SCHOOL INFO */}
-      {tab === "school" && (
-        <form onSubmit={handleSaveSchool} className="glass-card rounded-2xl p-5 flex flex-col gap-3 text-xs">
-          <label className="flex flex-col gap-1 text-slate-300 font-bold">
-            Nama Sekolah / Event
-            <input
-              value={school.name}
-              onChange={(e) => setSchool({ ...school, name: e.target.value })}
-              className="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2.5 text-white"
-            />
-          </label>
-          <label className="flex flex-col gap-1 text-slate-300 font-bold">
-            Alamat / Lokasi Stand
-            <input
-              value={school.address}
-              onChange={(e) => setSchool({ ...school, address: e.target.value })}
-              className="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2.5 text-white"
-            />
-          </label>
-          <label className="flex flex-col gap-1 text-slate-300 font-bold">
-            Info Promosi SPMB / PPDB
-            <input
-              value={school.ppdbHighlight}
-              onChange={(e) => setSchool({ ...school, ppdbHighlight: e.target.value })}
-              className="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2.5 text-white"
-            />
-          </label>
-          <label className="flex flex-col gap-1 text-slate-300 font-bold">
-            Instagram / Kontak
-            <input
-              value={school.instagram}
-              onChange={(e) => setSchool({ ...school, instagram: e.target.value })}
-              className="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2.5 text-white"
-            />
-          </label>
-          <button
-            type="submit"
-            className="game-btn-cyan mt-2 py-3.5 rounded-2xl text-slate-950 font-black text-sm flex items-center justify-center gap-2"
-          >
-            <Save className="w-4 h-4" />
-            SIMPAN INFO SEKOLAH
-          </button>
-        </form>
-      )}
+          <nav className="flex md:flex-col gap-1.5 overflow-x-auto pb-1 md:pb-0">
+            {SIDEBAR_ITEMS.map((item) => {
+              const Icon = item.icon;
+              const active = tab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => switchTab(item.id)}
+                  className={`shrink-0 px-3.5 py-2.5 rounded-2xl text-xs font-black flex items-center gap-2.5 transition-all ${
+                    active
+                      ? "bg-gradient-to-r from-violet-600/80 to-cyan-600/70 text-white shadow-lg shadow-violet-500/20"
+                      : "text-slate-300 hover:bg-slate-900/80 hover:text-white"
+                  }`}
+                >
+                  <Icon className="w-4 h-4 shrink-0" />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </nav>
 
-      {/* TAB: QR CODE */}
-      {tab === "qr" && (
-        <section className="glass-card rounded-2xl p-6 flex flex-col items-center gap-4 text-center">
-          <h2 className="text-base font-black text-white">QR Code Stand SPMB SMKNUS</h2>
-          <p className="text-xs text-slate-300">
-            Cetak QR Code ini untuk dipasang di stand promosi agar siswa SMP langsung membuka game!
-          </p>
-          <input
-            type="url"
-            value={qrUrl}
-            onChange={(e) => setQrUrl(e.target.value)}
-            className="w-full max-w-md rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-cyan-300 text-center"
-          />
-          {qrImage && (
-            <div className="p-4 bg-white rounded-2xl shadow-xl">
-              <img src={qrImage} alt="QR Code SMK Adventure" className="w-60 h-60" />
-            </div>
-          )}
-          {qrImage && (
-            <a
-              href={qrImage}
-              download="qr-smk-adventure-spmb-smknus.png"
-              className="game-btn-gold px-6 py-3 rounded-2xl text-slate-950 font-black text-xs flex items-center gap-2"
+          <div className="hidden md:flex flex-col gap-2 pt-3 border-t border-slate-800">
+            <Link
+              href="/"
+              className="w-full py-2.5 px-3 rounded-xl bg-cyan-500/15 border border-cyan-400/40 text-xs font-bold text-cyan-200 text-center"
             >
-              <Download className="w-4 h-4" />
-              Download QR Code (PNG)
-            </a>
-          )}
+              Lihat Halaman Game ↗
+            </Link>
+            <button
+              type="button"
+              onClick={handleResetAll}
+              disabled={busyAction === "reset"}
+              className="w-full py-2 px-3 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-slate-300 flex items-center justify-center gap-1.5"
+            >
+              {busyAction === "reset" ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <RotateCcw className="w-3.5 h-3.5" />
+              )}
+              Reset Default
+            </button>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="w-full py-2.5 px-3 rounded-xl bg-rose-500/20 border border-rose-400/50 text-xs font-black text-rose-200 flex items-center justify-center gap-1.5"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              Keluar Admin
+            </button>
+          </div>
+        </aside>
+
+        {/* Main Content Area with Smooth Stagger Slide-Up + Fade-In-Out */}
+        <section className="flex flex-col gap-4 min-w-0">
+          <AnimatePresence>
+            {toast && (
+              <motion.div
+                initial={{ opacity: 0, y: -10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -10 }}
+                className="rounded-2xl bg-emerald-500/20 border border-emerald-400 px-4 py-3 text-xs font-black text-emerald-100 flex items-center gap-2"
+              >
+                <CheckCircle2 className="w-4 h-4 text-emerald-300 shrink-0" />
+                <span>{toast}</span>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          <AnimatePresence mode="wait">
+            {/* TAB: DASHBOARD WITH PREMIUM WELCOME BANNER */}
+            {tab === "dashboard" && (
+              <motion.div
+                key="dashboard"
+                variants={containerVariants}
+                initial="hidden"
+                animate="visible"
+                exit="exit"
+                className="flex flex-col gap-5"
+              >
+                {/* Premium Welcome Hero Banner */}
+                <motion.div
+                  variants={itemVariants}
+                  className="relative overflow-hidden rounded-3xl p-6 sm:p-7 border-2 border-cyan-400/50 bg-gradient-to-br from-indigo-950 via-violet-950/90 to-slate-950 shadow-[0_12px_40px_rgba(34,211,238,0.18)]"
+                >
+                  <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div>
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-cyan-500/20 border border-cyan-400/40 text-cyan-200 text-[10px] font-black uppercase tracking-widest mb-2.5">
+                        <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+                        Selamat Datang, Admin SPMB SMKNUS
+                      </span>
+                      <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
+                        Pusat Kendali <span className="text-gradient-neon">SMK ADVENTURE</span>
+                      </h1>
+                      <p className="text-xs sm:text-sm text-slate-300 mt-1.5 max-w-xl leading-relaxed">
+                        Kelola 6 mini-game interaktif, katalog hadiah &amp; poin, profil sekolah
+                        SPMB, hingga cetak QR Code stand promosi dari satu tempat secara instan.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => switchTab("qr")}
+                      className="game-btn-gold shrink-0 px-5 py-3 rounded-2xl text-slate-950 font-black text-xs flex items-center justify-center gap-2"
+                    >
+                      <QrCode className="w-4 h-4" />
+                      Cetak QR Stand
+                    </button>
+                  </div>
+                </motion.div>
+
+                {/* Responsive Stat Cards */}
+                <motion.div
+                  variants={itemVariants}
+                  className="grid grid-cols-2 lg:grid-cols-4 gap-3"
+                >
+                  {[
+                    { label: "Pulau Jurusan", val: DEMO_WORLDS.length, icon: Compass, color: "text-cyan-300" },
+                    { label: "Mini-Game Aktif", val: games.length, icon: Gamepad2, color: "text-violet-300" },
+                    { label: "Katalog Hadiah", val: rewards.length, icon: Gift, color: "text-amber-300" },
+                    { label: "Status Sistem", val: "LIVE", icon: CheckCircle2, color: "text-emerald-300" },
+                  ].map((s) => {
+                    const Icon = s.icon;
+                    return (
+                      <div key={s.label} className="glass-card rounded-2xl p-4 flex flex-col gap-1.5">
+                        <Icon className={`w-5 h-5 ${s.color}`} />
+                        <p className={`text-2xl font-black ${s.color}`}>{s.val}</p>
+                        <p className="text-[11px] font-bold text-slate-400">{s.label}</p>
+                      </div>
+                    );
+                  })}
+                </motion.div>
+
+                {/* Quick Action Cards */}
+                <motion.div variants={itemVariants} className="grid sm:grid-cols-3 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => switchTab("games")}
+                    className="glass-card neon-border-cyan rounded-2xl p-4 text-left hover:scale-[1.01] transition"
+                  >
+                    <Gamepad2 className="w-5 h-5 text-cyan-300 mb-2" />
+                    <p className="text-sm font-black text-white">Edit 6 Mini-Game</p>
+                    <p className="text-[11px] text-slate-400 mt-0.5">
+                      Ubah judul, deskripsi, XP, dan Poin per jurusan.
+                    </p>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => switchTab("rewards")}
+                    className="glass-card neon-border-amber rounded-2xl p-4 text-left hover:scale-[1.01] transition"
+                  >
+                    <Gift className="w-5 h-5 text-amber-300 mb-2" />
+                    <p className="text-sm font-black text-white">Kelola Hadiah &amp; Stok</p>
+                    <p className="text-[11px] text-slate-400 mt-0.5">
+                      Tambah, edit harga poin, atau hapus hadiah stand.
+                    </p>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => switchTab("school")}
+                    className="glass-card neon-border-violet rounded-2xl p-4 text-left hover:scale-[1.01] transition"
+                  >
+                    <GraduationCap className="w-5 h-5 text-violet-300 mb-2" />
+                    <p className="text-sm font-black text-white">Profil &amp; Info SPMB</p>
+                    <p className="text-[11px] text-slate-400 mt-0.5">
+                      Sesuaikan nama sekolah, alamat, dan kontak resmi.
+                    </p>
+                  </button>
+                </motion.div>
+              </motion.div>
+            )}
+
+            {/* TAB: EDIT GAMES */}
+            {tab === "games" && (
+              <motion.div
+                key="games"
+                variants={containerVariants}
+                initial="hidden"
+                animate="visible"
+                exit="exit"
+                className="flex flex-col gap-3.5"
+              >
+                <div className="grid sm:grid-cols-2 gap-3">
+                  {games.map((g, idx) => (
+                    <motion.div
+                      key={g.id}
+                      variants={itemVariants}
+                      className="glass-card rounded-2xl p-4 flex flex-col gap-2.5 text-xs"
+                    >
+                      <span className="text-[10px] font-black uppercase tracking-wider text-cyan-300">
+                        {g.worldSlug.toUpperCase()} • {g.category}
+                      </span>
+                      <input
+                        value={g.title}
+                        onChange={(e) => {
+                          const next = [...games];
+                          next[idx] = { ...g, title: e.target.value };
+                          setGames(next);
+                        }}
+                        className="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-white font-bold"
+                      />
+                      <textarea
+                        rows={2}
+                        value={g.description}
+                        onChange={(e) => {
+                          const next = [...games];
+                          next[idx] = { ...g, description: e.target.value };
+                          setGames(next);
+                        }}
+                        className="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-slate-200"
+                      />
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <label className="flex flex-col gap-1 text-slate-400 font-bold">
+                          Bonus XP
+                          <input
+                            type="number"
+                            value={g.xpReward}
+                            onChange={(e) => {
+                              const next = [...games];
+                              next[idx] = { ...g, xpReward: Number(e.target.value) };
+                              setGames(next);
+                            }}
+                            className="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-cyan-300 font-black"
+                          />
+                        </label>
+                        <label className="flex flex-col gap-1 text-slate-400 font-bold">
+                          Bonus Poin
+                          <input
+                            type="number"
+                            value={g.pointReward}
+                            onChange={(e) => {
+                              const next = [...games];
+                              next[idx] = { ...g, pointReward: Number(e.target.value) };
+                              setGames(next);
+                            }}
+                            className="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-amber-300 font-black"
+                          />
+                        </label>
+                      </div>
+                    </motion.div>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  disabled={busyAction === "save-games"}
+                  onClick={handleSaveGames}
+                  className="game-btn-cyan py-3.5 rounded-2xl text-slate-950 font-black text-sm flex items-center justify-center gap-2"
+                >
+                  {busyAction === "save-games" ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Save className="w-4 h-4" />
+                  )}
+                  {busyAction === "save-games" ? "Menyimpan..." : "SIMPAN PERUBAHAN PERMAINAN"}
+                </button>
+              </motion.div>
+            )}
+
+            {/* TAB: EDIT REWARDS */}
+            {tab === "rewards" && (
+              <motion.div
+                key="rewards"
+                variants={containerVariants}
+                initial="hidden"
+                animate="visible"
+                exit="exit"
+                className="flex flex-col gap-3.5"
+              >
+                <div className="grid sm:grid-cols-2 gap-3">
+                  {rewards.map((r, idx) => (
+                    <motion.div
+                      key={r.id}
+                      variants={itemVariants}
+                      className="glass-card rounded-2xl p-4 flex flex-col gap-2.5 text-xs"
+                    >
+                      <div className="flex items-center gap-2">
+                        <input
+                          value={r.emoji}
+                          onChange={(e) => {
+                            const next = [...rewards];
+                            next[idx] = { ...r, emoji: e.target.value };
+                            setRewards(next);
+                          }}
+                          className="w-12 rounded-xl bg-slate-950 border border-slate-700 px-2 py-2 text-center text-lg shrink-0"
+                        />
+                        <input
+                          value={r.name}
+                          onChange={(e) => {
+                            const next = [...rewards];
+                            next[idx] = { ...r, name: e.target.value };
+                            setRewards(next);
+                          }}
+                          className="flex-1 min-w-0 rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-white font-bold"
+                        />
+                        <button
+                          type="button"
+                          disabled={busyAction === `del-${r.id}`}
+                          onClick={() => handleDeleteReward(r.id)}
+                          aria-label="Hapus hadiah"
+                          className="p-2 rounded-xl bg-rose-500/15 border border-rose-400/40 text-rose-300 hover:bg-rose-500/25 shrink-0"
+                        >
+                          {busyAction === `del-${r.id}` ? (
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                          ) : (
+                            <Trash2 className="w-4 h-4" />
+                          )}
+                        </button>
+                      </div>
+                      <input
+                        value={r.description}
+                        onChange={(e) => {
+                          const next = [...rewards];
+                          next[idx] = { ...r, description: e.target.value };
+                          setRewards(next);
+                        }}
+                        className="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-slate-300"
+                      />
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <label className="flex flex-col gap-1 text-slate-400 font-bold">
+                          Harga Poin
+                          <input
+                            type="number"
+                            value={r.pointCost}
+                            onChange={(e) => {
+                              const next = [...rewards];
+                              next[idx] = { ...r, pointCost: Number(e.target.value) };
+                              setRewards(next);
+                            }}
+                            className="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-amber-300 font-black"
+                          />
+                        </label>
+                        <label className="flex flex-col gap-1 text-slate-400 font-bold">
+                          Stok
+                          <input
+                            type="number"
+                            value={r.stock}
+                            onChange={(e) => {
+                              const next = [...rewards];
+                              next[idx] = { ...r, stock: Number(e.target.value) };
+                              setRewards(next);
+                            }}
+                            className="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-emerald-300 font-black"
+                          />
+                        </label>
+                      </div>
+                    </motion.div>
+                  ))}
+                </div>
+
+                <div className="grid sm:grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={handleAddReward}
+                    className="py-3.5 rounded-2xl bg-slate-900 border border-slate-700 text-white font-black text-xs flex items-center justify-center gap-1.5"
+                  >
+                    <Plus className="w-4 h-4" />
+                    Tambah Hadiah Baru
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyAction === "save-rewards"}
+                    onClick={handleSaveRewards}
+                    className="game-btn-gold py-3.5 rounded-2xl text-slate-950 font-black text-xs flex items-center justify-center gap-1.5"
+                  >
+                    {busyAction === "save-rewards" ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Save className="w-4 h-4" />
+                    )}
+                    {busyAction === "save-rewards" ? "Menyimpan..." : "Simpan Daftar Hadiah"}
+                  </button>
+                </div>
+              </motion.div>
+            )}
+
+            {/* TAB: SCHOOL INFO */}
+            {tab === "school" && (
+              <motion.form
+                key="school"
+                variants={containerVariants}
+                initial="hidden"
+                animate="visible"
+                exit="exit"
+                onSubmit={handleSaveSchool}
+                className="glass-card rounded-3xl p-5 sm:p-6 flex flex-col gap-3.5 text-xs"
+              >
+                <h2 className="text-base font-black text-white">Identitas Sekolah &amp; Info SPMB</h2>
+                <label className="flex flex-col gap-1 text-slate-300 font-bold">
+                  Nama Sekolah / Event
+                  <input
+                    value={school.name}
+                    onChange={(e) => setSchool({ ...school, name: e.target.value })}
+                    className="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2.5 text-white"
+                  />
+                </label>
+                <label className="flex flex-col gap-1 text-slate-300 font-bold">
+                  Alamat / Lokasi Stand
+                  <input
+                    value={school.address}
+                    onChange={(e) => setSchool({ ...school, address: e.target.value })}
+                    className="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2.5 text-white"
+                  />
+                </label>
+                <label className="flex flex-col gap-1 text-slate-300 font-bold">
+                  Info Promosi SPMB / PPDB
+                  <input
+                    value={school.ppdbHighlight}
+                    onChange={(e) => setSchool({ ...school, ppdbHighlight: e.target.value })}
+                    className="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2.5 text-white"
+                  />
+                </label>
+                <label className="flex flex-col gap-1 text-slate-300 font-bold">
+                  Instagram / Kontak
+                  <input
+                    value={school.instagram}
+                    onChange={(e) => setSchool({ ...school, instagram: e.target.value })}
+                    className="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2.5 text-white"
+                  />
+                </label>
+                <button
+                  type="submit"
+                  disabled={busyAction === "save-school"}
+                  className="game-btn-cyan mt-2 py-3.5 rounded-2xl text-slate-950 font-black text-sm flex items-center justify-center gap-2"
+                >
+                  {busyAction === "save-school" ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Save className="w-4 h-4" />
+                  )}
+                  {busyAction === "save-school" ? "Menyimpan..." : "SIMPAN INFO SEKOLAH"}
+                </button>
+              </motion.form>
+            )}
+
+            {/* TAB: QR CODE */}
+            {tab === "qr" && (
+              <motion.section
+                key="qr"
+                variants={containerVariants}
+                initial="hidden"
+                animate="visible"
+                exit="exit"
+                className="glass-card rounded-3xl p-6 flex flex-col items-center gap-4 text-center"
+              >
+                <h2 className="text-base font-black text-white">QR Code Stand SPMB SMKNUS</h2>
+                <p className="text-xs text-slate-300 max-w-md">
+                  Cetak QR Code ini untuk dipasang di stand promosi agar siswa SMP langsung membuka
+                  SMK Adventure di HP mereka!
+                </p>
+                <input
+                  type="url"
+                  value={qrUrl}
+                  onChange={(e) => setQrUrl(e.target.value)}
+                  className="w-full max-w-md rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-cyan-300 text-center"
+                />
+                {qrImage && (
+                  <div className="p-4 bg-white rounded-2xl shadow-xl">
+                    <img src={qrImage} alt="QR Code SMK Adventure" className="w-60 h-60" />
+                  </div>
+                )}
+                {qrImage && (
+                  <a
+                    href={qrImage}
+                    download="qr-smk-adventure-spmb-smknus.png"
+                    className="game-btn-gold px-6 py-3 rounded-2xl text-slate-950 font-black text-xs flex items-center gap-2"
+                  >
+                    <Download className="w-4 h-4" />
+                    Download QR Code (PNG)
+                  </a>
+                )}
+              </motion.section>
+            )}
+          </AnimatePresence>
         </section>
-      )}
-    </main>
+      </div>
+    </div>
   );
 }

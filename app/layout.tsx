@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { PwaClient } from "@/components/layout/PwaClient";
 import { AudioController } from "@/components/layout/AudioController";
+import { TopProgressBar } from "@/components/layout/TopProgressBar";
 import { FloatingParticles } from "@/components/gaming/GameAtmosphere";
 
 const SITE_URL = "https://smk-adventure.adindahapsari8.workers.dev";
@@ -56,6 +57,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="id" className="dark">
       <body className="cyber-grid antialiased selection:bg-cyan-500/30 selection:text-cyan-200 relative">
+        <TopProgressBar />
         <FloatingParticles />
         <PwaClient />
         <AudioController />
