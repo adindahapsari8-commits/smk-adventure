@@ -13,15 +13,24 @@ import {
   type DemoMission,
   type DemoPlayer,
   type DemoRewardItem,
+  type SpinWheelConfig,
 } from "@/types/foundation";
 
 const STORAGE_KEY = "smk_adventure_foundation_player_v1";
 const ADMIN_OVERRIDES_KEY = "smk_adventure_admin_overrides_v1";
 
+export const DEFAULT_SPIN_CONFIG: SpinWheelConfig = {
+  enabled: true,
+  spinQuota: 100,
+  pointCostPerSpin: 20,
+  starterSpinTickets: 1,
+};
+
 export interface AdminOverrides {
   schoolInfo?: typeof SCHOOL_INFO;
   games?: Record<string, { title: string; description: string; xpReward: number; pointReward: number }>;
   rewards?: DemoRewardItem[];
+  spinConfig?: SpinWheelConfig;
 }
 
 export function getAdminOverrides(): AdminOverrides {
@@ -58,7 +67,18 @@ export function getEffectiveGames(): DemoGame[] {
 
 export function getEffectiveRewards(): DemoRewardItem[] {
   const ov = getAdminOverrides();
-  return ov.rewards && ov.rewards.length > 0 ? ov.rewards : DEMO_REWARDS;
+  const base = ov.rewards && ov.rewards.length > 0 ? ov.rewards : DEMO_REWARDS;
+  return base.map((r) => ({ ...r, isActive: r.isActive !== false }));
+}
+
+export function getEffectiveSpinConfig(): SpinWheelConfig {
+  const ov = getAdminOverrides();
+  return ov.spinConfig ? { ...DEFAULT_SPIN_CONFIG, ...ov.spinConfig } : { ...DEFAULT_SPIN_CONFIG };
+}
+
+export function saveSpinConfig(config: SpinWheelConfig): void {
+  const ov = getAdminOverrides();
+  saveAdminOverrides({ ...ov, spinConfig: config });
 }
 
 /**
@@ -70,6 +90,7 @@ export function getEffectiveRewards(): DemoRewardItem[] {
 export interface AdventureRepository {
   getPlayer(): DemoPlayer | null;
   registerPlayer(nickname: string, avatarId: string): DemoPlayer;
+  grantSpinTicket(count?: number): DemoPlayer | null;
   clearPlayer(): void;
   completeGame(gameId: string, correctCount: number, totalQuestions: number): {
     player: DemoPlayer;
@@ -92,6 +113,7 @@ export interface AdventureRepository {
     player: DemoPlayer;
     reward?: DemoRewardItem;
     claim?: DemoClaimRecord;
+    usedMode?: "ticket" | "points";
     error?: string;
   };
   getLeaderboard(): DemoLeaderboardPlayer[];
@@ -124,6 +146,11 @@ function evaluateBadges(player: DemoPlayer): string[] {
   return Array.from(earned);
 }
 
+function parseWeight(label: string): number {
+  const num = parseInt(label.replace(/[^0-9]/g, ""), 10);
+  return Number.isFinite(num) && num > 0 ? num : 10;
+}
+
 class LocalStorageAdventureRepository implements AdventureRepository {
   private save(player: DemoPlayer): DemoPlayer {
     const synced: DemoPlayer = {
@@ -150,6 +177,7 @@ class LocalStorageAdventureRepository implements AdventureRepository {
 
   registerPlayer(nickname: string, avatarId: string): DemoPlayer {
     const clean = nickname.trim();
+    const spinCfg = getEffectiveSpinConfig();
     const player: DemoPlayer = {
       id: `local-${Date.now()}`,
       nickname: clean,
@@ -157,7 +185,7 @@ class LocalStorageAdventureRepository implements AdventureRepository {
       totalXp: 0,
       rewardPoints: 0,
       level: 1,
-      spinTickets: 0,
+      spinTickets: Math.max(0, spinCfg.starterSpinTickets),
       completedGameIds: [],
       claimedMissionIds: [],
       earnedBadgeIds: [],
@@ -165,6 +193,15 @@ class LocalStorageAdventureRepository implements AdventureRepository {
       createdAt: new Date().toISOString(),
     };
     return this.save(player);
+  }
+
+  grantSpinTicket(count = 1): DemoPlayer | null {
+    const current = this.getPlayer();
+    if (!current) return null;
+    return this.save({
+      ...current,
+      spinTickets: Math.max(0, current.spinTickets + count),
+    });
   }
 
   clearPlayer(): void {
@@ -195,7 +232,7 @@ class LocalStorageAdventureRepository implements AdventureRepository {
     if (!current) {
       throw new Error("Pemain belum terdaftar");
     }
-    const game = DEMO_GAMES.find((g) => g.id === gameId);
+    const game = getEffectiveGames().find((g) => g.id === gameId);
     if (!game) {
       throw new Error("Game tidak ditemukan");
     }
@@ -264,14 +301,30 @@ class LocalStorageAdventureRepository implements AdventureRepository {
     const current = this.getPlayer();
     if (!current) throw new Error("Pemain belum terdaftar");
 
-    const reward = DEMO_REWARDS.find((r) => r.id === rewardId);
+    const allRewards = getEffectiveRewards();
+    const rewardIdx = allRewards.findIndex((r) => r.id === rewardId);
+    const reward = rewardIdx >= 0 ? allRewards[rewardIdx] : null;
+
     if (!reward) return { player: current, error: "Hadiah tidak ditemukan." };
+    if (reward.isActive === false) {
+      return { player: current, error: `Hadiah "${reward.name}" sedang dinonaktifkan Admin.` };
+    }
+    if (reward.stock <= 0) {
+      return { player: current, error: `Maaf, stok "${reward.name}" sudah habis!` };
+    }
     if (current.rewardPoints < reward.pointCost) {
       return {
         player: current,
         error: `Poin belum cukup! Kamu butuh ${reward.pointCost} poin.`,
       };
     }
+
+    // Deduct reward stock and persist
+    const updatedRewards = allRewards.map((r, i) =>
+      i === rewardIdx ? { ...r, stock: Math.max(0, r.stock - 1) } : r
+    );
+    const ov = getAdminOverrides();
+    saveAdminOverrides({ ...ov, rewards: updatedRewards });
 
     const claim: DemoClaimRecord = {
       id: `claim-${Date.now()}`,
@@ -294,24 +347,73 @@ class LocalStorageAdventureRepository implements AdventureRepository {
   spinDemoWheel() {
     const current = this.getPlayer();
     if (!current) throw new Error("Pemain belum terdaftar");
-    if (current.spinTickets <= 0) {
+
+    const spinCfg = getEffectiveSpinConfig();
+    if (!spinCfg.enabled) {
       return {
         player: current,
-        error: "Tiket Spin habis! Selesaikan & klaim misi untuk mendapat tiket Spin demo.",
+        error: "Spin Wheel sedang dinonaktifkan sementara oleh Admin.",
+      };
+    }
+    if (spinCfg.spinQuota <= 0) {
+      return {
+        player: current,
+        error: "Kuota putaran Spin Wheel sudah habis! Admin dapat mengaktifkan ulang di Panel Admin.",
       };
     }
 
-    const weights = [40, 30, 18, 9, 3];
+    const allRewards = getEffectiveRewards();
+    const eligible = allRewards.filter((r) => r.isActive !== false && r.stock > 0);
+    if (eligible.length === 0) {
+      return {
+        player: current,
+        error: "Semua stok hadiah Spin Wheel habis! Admin dapat mengisi ulang stok di Panel Admin.",
+      };
+    }
+
+    // Use ticket first, otherwise use points if allowed
+    let usedMode: "ticket" | "points" = "ticket";
+    let nextTickets = current.spinTickets;
+    let nextPoints = current.rewardPoints;
+
+    if (current.spinTickets > 0) {
+      usedMode = "ticket";
+      nextTickets = current.spinTickets - 1;
+    } else if (current.rewardPoints >= spinCfg.pointCostPerSpin) {
+      usedMode = "points";
+      nextPoints = current.rewardPoints - spinCfg.pointCostPerSpin;
+    } else {
+      return {
+        player: current,
+        error: `Tiket Spin habis! Kumpulkan ${spinCfg.pointCostPerSpin} Poin atau klaim Misi Harian untuk memutar roda.`,
+      };
+    }
+
+    const weights = eligible.map((r) => parseWeight(r.spinChanceLabel));
     const total = weights.reduce((a, b) => a + b, 0);
     let roll = Math.random() * total;
-    let chosen = DEMO_REWARDS[0];
-    for (let i = 0; i < DEMO_REWARDS.length; i++) {
-      roll -= weights[i] ?? 5;
+    let chosen = eligible[eligible.length - 1];
+    for (let i = 0; i < eligible.length; i++) {
+      roll -= weights[i];
       if (roll <= 0) {
-        chosen = DEMO_REWARDS[i];
+        chosen = eligible[i];
         break;
       }
     }
+
+    // Decrement chosen reward stock & global spin quota
+    const updatedRewards = allRewards.map((r) =>
+      r.id === chosen.id ? { ...r, stock: Math.max(0, r.stock - 1) } : r
+    );
+    const ov = getAdminOverrides();
+    saveAdminOverrides({
+      ...ov,
+      rewards: updatedRewards,
+      spinConfig: {
+        ...spinCfg,
+        spinQuota: Math.max(0, spinCfg.spinQuota - 1),
+      },
+    });
 
     const claim: DemoClaimRecord = {
       id: `spin-${Date.now()}`,
@@ -324,11 +426,12 @@ class LocalStorageAdventureRepository implements AdventureRepository {
 
     const updated = this.save({
       ...current,
-      spinTickets: current.spinTickets - 1,
+      spinTickets: nextTickets,
+      rewardPoints: nextPoints,
       redeemedRewards: [claim, ...current.redeemedRewards],
     });
 
-    return { player: updated, reward: chosen, claim };
+    return { player: updated, reward: chosen, claim, usedMode };
   }
 
   getLeaderboard(): DemoLeaderboardPlayer[] {

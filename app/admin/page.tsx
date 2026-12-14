@@ -16,23 +16,30 @@ import {
   Lock,
   LogOut,
   Plus,
+  Power,
   QrCode,
+  RefreshCw,
   RotateCcw,
   Save,
   Shield,
   Sparkles,
+  Ticket,
   Trash2,
 } from "lucide-react";
 import { DEMO_GAMES, DEMO_REWARDS, DEMO_WORLDS, SCHOOL_INFO } from "@/data/mockData";
 import {
+  adventureRepo,
+  DEFAULT_SPIN_CONFIG,
   getAdminOverrides,
   getEffectiveGames,
   getEffectiveRewards,
   getEffectiveSchoolInfo,
+  getEffectiveSpinConfig,
   resetAdminOverrides,
   saveAdminOverrides,
+  saveSpinConfig,
 } from "@/lib/storage/repository";
-import type { DemoGame, DemoRewardItem } from "@/types/foundation";
+import type { DemoGame, DemoRewardItem, SpinWheelConfig } from "@/types/foundation";
 
 const ADMIN_SESSION_KEY = "smk_adventure_admin_logged_in";
 
@@ -41,7 +48,7 @@ type AdminTab = "dashboard" | "games" | "rewards" | "school" | "qr";
 const SIDEBAR_ITEMS: Array<{ id: AdminTab; label: string; icon: typeof LayoutDashboard }> = [
   { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
   { id: "games", label: "Edit Permainan", icon: Gamepad2 },
-  { id: "rewards", label: "Edit Hadiah", icon: Gift },
+  { id: "rewards", label: "Spin & Hadiah", icon: Gift },
   { id: "school", label: "Info Sekolah", icon: GraduationCap },
   { id: "qr", label: "QR Code Stand", icon: QrCode },
 ];
@@ -74,7 +81,9 @@ export default function AdminPage() {
 
   const [games, setGames] = useState<DemoGame[]>(DEMO_GAMES);
   const [rewards, setRewards] = useState<DemoRewardItem[]>(DEMO_REWARDS);
+  const [spinConfig, setSpinConfig] = useState<SpinWheelConfig>(DEFAULT_SPIN_CONFIG);
   const [school, setSchool] = useState(SCHOOL_INFO);
+  const [hasActivePlayer, setHasActivePlayer] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   const [qrUrl, setQrUrl] = useState("https://smk-adventure.adindahapsari8.workers.dev");
@@ -85,7 +94,9 @@ export default function AdminPage() {
       setAuthed(window.sessionStorage.getItem(ADMIN_SESSION_KEY) === "1");
       setGames(getEffectiveGames());
       setRewards(getEffectiveRewards());
+      setSpinConfig(getEffectiveSpinConfig());
       setSchool(getEffectiveSchoolInfo());
+      setHasActivePlayer(Boolean(adventureRepo.getPlayer()));
       setQrUrl(window.location.origin);
     }
   }, []);
@@ -142,7 +153,7 @@ export default function AdminPage() {
       setBusyAction(null);
       setTabProgress(false);
       flash(successMsg);
-    }, 320);
+    }, 280);
   }
 
   function handleSaveGames() {
@@ -165,14 +176,90 @@ export default function AdminPage() {
     );
   }
 
-  function handleSaveRewards() {
+  function handleSaveRewards(nextList = rewards, msg = "Daftar hadiah & stok berhasil diperbarui!") {
     runWithFeedback(
       "save-rewards",
       () => {
         const ov = getAdminOverrides();
-        saveAdminOverrides({ ...ov, rewards });
+        saveAdminOverrides({ ...ov, rewards: nextList });
       },
-      "Daftar hadiah & poin berhasil diperbarui!"
+      msg
+    );
+  }
+
+  function handleRestockReward(id: string, addAmount = 10) {
+    const next = rewards.map((r) =>
+      r.id === id ? { ...r, stock: Math.max(0, r.stock) + addAmount, isActive: true } : r
+    );
+    setRewards(next);
+    handleSaveRewards(next, `Stok hadiah ditambah +${addAmount} dan diaktifkan kembali!`);
+  }
+
+  function handleToggleRewardActive(id: string) {
+    const next = rewards.map((r) =>
+      r.id === id ? { ...r, isActive: r.isActive === false } : r
+    );
+    setRewards(next);
+    const toggled = next.find((r) => r.id === id);
+    handleSaveRewards(
+      next,
+      `Hadiah "${toggled?.name}" ${toggled?.isActive !== false ? "diaktifkan" : "dinonaktifkan"}!`
+    );
+  }
+
+  function handleRestockAllOutOfStock() {
+    const next = rewards.map((r) => ({
+      ...r,
+      stock: r.stock <= 0 ? 20 : r.stock,
+      isActive: true,
+    }));
+    const nextSpin: SpinWheelConfig = {
+      ...spinConfig,
+      enabled: true,
+      spinQuota: spinConfig.spinQuota <= 0 ? 50 : spinConfig.spinQuota,
+    };
+    setRewards(next);
+    setSpinConfig(nextSpin);
+    runWithFeedback(
+      "restock-all",
+      () => {
+        const ov = getAdminOverrides();
+        saveAdminOverrides({ ...ov, rewards: next, spinConfig: nextSpin });
+      },
+      "Spin Wheel & seluruh hadiah yang stoknya habis berhasil diaktifkan kembali!"
+    );
+  }
+
+  function handleSaveSpinConfig(nextCfg = spinConfig, msg = "Pengaturan Spin Wheel berhasil disimpan!") {
+    runWithFeedback(
+      "save-spin",
+      () => {
+        saveSpinConfig(nextCfg);
+      },
+      msg
+    );
+  }
+
+  function handleReactivateSpin() {
+    const nextCfg: SpinWheelConfig = {
+      ...spinConfig,
+      enabled: true,
+      spinQuota: spinConfig.spinQuota <= 0 ? 50 : spinConfig.spinQuota + 50,
+    };
+    setSpinConfig(nextCfg);
+    handleSaveSpinConfig(
+      nextCfg,
+      `Spin Wheel aktif kembali! Kuota putaran sekarang: ${nextCfg.spinQuota}.`
+    );
+  }
+
+  function handleGrantTicketToCurrentPlayer() {
+    runWithFeedback(
+      "grant-ticket",
+      () => {
+        adventureRepo.grantSpinTicket(1);
+      },
+      "+1 Tiket Spin berhasil dikirim ke pemain aktif di perangkat ini!"
     );
   }
 
@@ -200,6 +287,7 @@ export default function AdminPage() {
         pointCost: 50,
         stock: 20,
         spinChanceLabel: "10%",
+        isActive: true,
       },
     ]);
   }
@@ -223,11 +311,18 @@ export default function AdminPage() {
         resetAdminOverrides();
         setGames(DEMO_GAMES);
         setRewards(DEMO_REWARDS);
+        setSpinConfig(DEFAULT_SPIN_CONFIG);
         setSchool(SCHOOL_INFO);
       },
       "Semua pengaturan dikembalikan ke setelan awal."
     );
   }
+
+  const outOfStockCount = rewards.filter((r) => r.stock <= 0 || r.isActive === false).length;
+  const spinActive =
+    spinConfig.enabled &&
+    spinConfig.spinQuota > 0 &&
+    rewards.some((r) => r.isActive !== false && r.stock > 0);
 
   // Center fullscreen loader ONLY for Login & Logout
   if (authTransition) {
@@ -450,8 +545,8 @@ export default function AdminPage() {
                         Pusat Kendali <span className="text-gradient-neon">SMK ADVENTURE</span>
                       </h1>
                       <p className="text-xs sm:text-sm text-slate-300 mt-1.5 max-w-xl leading-relaxed">
-                        Kelola 6 mini-game interaktif, katalog hadiah &amp; poin, profil sekolah
-                        SPMB, hingga cetak QR Code stand promosi dari satu tempat secara instan.
+                        Kelola 6 mini-game interaktif, kontrol aktifkan Spin Wheel &amp; stok
+                        hadiah, profil sekolah SPMB, hingga cetak QR Code stand promosi.
                       </p>
                     </div>
                     <button
@@ -465,6 +560,32 @@ export default function AdminPage() {
                   </div>
                 </motion.div>
 
+                {/* Alert if Spin Wheel or any reward is out of stock */}
+                {(!spinActive || outOfStockCount > 0) && (
+                  <motion.div
+                    variants={itemVariants}
+                    className="rounded-2xl bg-amber-500/15 border border-amber-400/60 p-4 flex flex-wrap items-center justify-between gap-3"
+                  >
+                    <div>
+                      <p className="text-xs font-black text-amber-200">
+                        Perhatian: Ada Spin Wheel / Hadiah yang Stoknya Habis atau Nonaktif
+                      </p>
+                      <p className="text-[11px] text-amber-100/80 mt-0.5">
+                        Klik tombol di kanan untuk langsung mengisi ulang stok &amp; mengaktifkan
+                        kembali.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleRestockAllOutOfStock}
+                      className="game-btn-gold px-4 py-2 rounded-xl text-slate-950 font-black text-xs flex items-center gap-1.5"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" />
+                      Aktifkan &amp; Isi Stok Semua
+                    </button>
+                  </motion.div>
+                )}
+
                 {/* Responsive Stat Cards */}
                 <motion.div
                   variants={itemVariants}
@@ -473,8 +594,13 @@ export default function AdminPage() {
                   {[
                     { label: "Pulau Jurusan", val: DEMO_WORLDS.length, icon: Compass, color: "text-cyan-300" },
                     { label: "Mini-Game Aktif", val: games.length, icon: Gamepad2, color: "text-violet-300" },
-                    { label: "Katalog Hadiah", val: rewards.length, icon: Gift, color: "text-amber-300" },
-                    { label: "Status Sistem", val: "LIVE", icon: CheckCircle2, color: "text-emerald-300" },
+                    { label: "Kuota Spin Roda", val: spinConfig.spinQuota, icon: Sparkles, color: "text-amber-300" },
+                    {
+                      label: "Status Spin Wheel",
+                      val: spinActive ? "AKTIF" : "HABIS",
+                      icon: CheckCircle2,
+                      color: spinActive ? "text-emerald-300" : "text-rose-300",
+                    },
                   ].map((s) => {
                     const Icon = s.icon;
                     return (
@@ -506,9 +632,9 @@ export default function AdminPage() {
                     className="glass-card neon-border-amber rounded-2xl p-4 text-left hover:scale-[1.01] transition"
                   >
                     <Gift className="w-5 h-5 text-amber-300 mb-2" />
-                    <p className="text-sm font-black text-white">Kelola Hadiah &amp; Stok</p>
+                    <p className="text-sm font-black text-white">Spin Wheel &amp; Stok Hadiah</p>
                     <p className="text-[11px] text-slate-400 mt-0.5">
-                      Tambah, edit harga poin, atau hapus hadiah stand.
+                      Aktifkan lagi Spin Wheel, isi ulang stok habis, &amp; kelola hadiah.
                     </p>
                   </button>
                   <button
@@ -612,7 +738,7 @@ export default function AdminPage() {
               </motion.div>
             )}
 
-            {/* TAB: EDIT REWARDS */}
+            {/* TAB: SPIN WHEEL & REWARDS */}
             {tab === "rewards" && (
               <motion.div
                 key="rewards"
@@ -620,87 +746,290 @@ export default function AdminPage() {
                 initial="hidden"
                 animate="visible"
                 exit="exit"
-                className="flex flex-col gap-3.5"
+                className="flex flex-col gap-4"
               >
-                <div className="grid sm:grid-cols-2 gap-3">
-                  {rewards.map((r, idx) => (
-                    <motion.div
-                      key={r.id}
-                      variants={itemVariants}
-                      className="glass-card rounded-2xl p-4 flex flex-col gap-2.5 text-xs"
+                {/* Spin Wheel Activation & Quota Control Card */}
+                <motion.div
+                  variants={itemVariants}
+                  className="glass-card neon-border-cyan rounded-3xl p-5 flex flex-col gap-4"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <span className="text-[10px] font-black uppercase tracking-widest text-cyan-300">
+                        Kontrol Spin Wheel
+                      </span>
+                      <h2 className="text-base font-black text-white flex items-center gap-2">
+                        <Sparkles className="w-4 h-4 text-amber-300" />
+                        Aktifkan Roda &amp; Atur Kuota Putaran
+                      </h2>
+                    </div>
+                    <span
+                      className={`text-[11px] font-black px-3 py-1 rounded-full border ${
+                        spinActive
+                          ? "bg-emerald-500/20 border-emerald-400 text-emerald-200"
+                          : "bg-rose-500/20 border-rose-400 text-rose-200"
+                      }`}
                     >
-                      <div className="flex items-center gap-2">
-                        <input
-                          value={r.emoji}
-                          onChange={(e) => {
-                            const next = [...rewards];
-                            next[idx] = { ...r, emoji: e.target.value };
-                            setRewards(next);
-                          }}
-                          className="w-12 rounded-xl bg-slate-950 border border-slate-700 px-2 py-2 text-center text-lg shrink-0"
-                        />
-                        <input
-                          value={r.name}
-                          onChange={(e) => {
-                            const next = [...rewards];
-                            next[idx] = { ...r, name: e.target.value };
-                            setRewards(next);
-                          }}
-                          className="flex-1 min-w-0 rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-white font-bold"
-                        />
-                        <button
-                          type="button"
-                          disabled={busyAction === `del-${r.id}`}
-                          onClick={() => handleDeleteReward(r.id)}
-                          aria-label="Hapus hadiah"
-                          className="p-2 rounded-xl bg-rose-500/15 border border-rose-400/40 text-rose-300 hover:bg-rose-500/25 shrink-0"
-                        >
-                          {busyAction === `del-${r.id}` ? (
-                            <Loader2 className="w-4 h-4 animate-spin" />
-                          ) : (
-                            <Trash2 className="w-4 h-4" />
-                          )}
-                        </button>
-                      </div>
+                      {spinActive ? "SPIN AKTIF" : "SPIN HABIS / NONAKTIF"}
+                    </span>
+                  </div>
+
+                  <div className="grid sm:grid-cols-3 gap-3 text-xs">
+                    <label className="flex flex-col gap-1 text-slate-300 font-bold">
+                      Stok Kuota Putaran Roda
                       <input
-                        value={r.description}
-                        onChange={(e) => {
-                          const next = [...rewards];
-                          next[idx] = { ...r, description: e.target.value };
-                          setRewards(next);
-                        }}
-                        className="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-slate-300"
+                        type="number"
+                        min={0}
+                        value={spinConfig.spinQuota}
+                        onChange={(e) =>
+                          setSpinConfig({ ...spinConfig, spinQuota: Math.max(0, Number(e.target.value)) })
+                        }
+                        className="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2.5 text-cyan-300 font-black"
                       />
-                      <div className="grid grid-cols-2 gap-2.5">
-                        <label className="flex flex-col gap-1 text-slate-400 font-bold">
-                          Harga Poin
+                    </label>
+                    <label className="flex flex-col gap-1 text-slate-300 font-bold">
+                      Biaya Poin Spin (Jika Tiket 0)
+                      <input
+                        type="number"
+                        min={0}
+                        value={spinConfig.pointCostPerSpin}
+                        onChange={(e) =>
+                          setSpinConfig({
+                            ...spinConfig,
+                            pointCostPerSpin: Math.max(0, Number(e.target.value)),
+                          })
+                        }
+                        className="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2.5 text-amber-300 font-black"
+                      />
+                    </label>
+                    <label className="flex flex-col gap-1 text-slate-300 font-bold">
+                      Tiket Gratis Pemain Baru
+                      <input
+                        type="number"
+                        min={0}
+                        value={spinConfig.starterSpinTickets}
+                        onChange={(e) =>
+                          setSpinConfig({
+                            ...spinConfig,
+                            starterSpinTickets: Math.max(0, Number(e.target.value)),
+                          })
+                        }
+                        className="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2.5 text-violet-300 font-black"
+                      />
+                    </label>
+                  </div>
+
+                  <div className="flex flex-wrap gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const nextCfg = { ...spinConfig, enabled: !spinConfig.enabled };
+                        setSpinConfig(nextCfg);
+                        handleSaveSpinConfig(
+                          nextCfg,
+                          nextCfg.enabled
+                            ? "Spin Wheel berhasil diaktifkan!"
+                            : "Spin Wheel dinonaktifkan sementara."
+                        );
+                      }}
+                      className={`px-4 py-2.5 rounded-xl font-black text-xs flex items-center gap-1.5 border ${
+                        spinConfig.enabled
+                          ? "bg-rose-500/20 border-rose-400/50 text-rose-200"
+                          : "bg-emerald-500/20 border-emerald-400 text-emerald-200"
+                      }`}
+                    >
+                      <Power className="w-4 h-4" />
+                      {spinConfig.enabled ? "Nonaktifkan Spin" : "Aktifkan Spin Wheel"}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleReactivateSpin}
+                      className="game-btn-gold px-4 py-2.5 rounded-xl text-slate-950 font-black text-xs flex items-center gap-1.5"
+                    >
+                      <RefreshCw className="w-4 h-4" />
+                      Aktifkan &amp; +50 Kuota Spin
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleSaveSpinConfig(spinConfig)}
+                      className="game-btn-cyan px-4 py-2.5 rounded-xl text-slate-950 font-black text-xs flex items-center gap-1.5"
+                    >
+                      <Save className="w-4 h-4" />
+                      Simpan Setelan Spin
+                    </button>
+
+                    {hasActivePlayer && (
+                      <button
+                        type="button"
+                        onClick={handleGrantTicketToCurrentPlayer}
+                        className="px-4 py-2.5 rounded-xl bg-violet-500/20 border border-violet-400/50 text-violet-100 font-black text-xs flex items-center gap-1.5"
+                      >
+                        <Ticket className="w-4 h-4" />
+                        +1 Tiket ke Pemain Aktif
+                      </button>
+                    )}
+                  </div>
+                </motion.div>
+
+                {/* Restock All Banner if any reward is out of stock or inactive */}
+                {outOfStockCount > 0 && (
+                  <motion.div
+                    variants={itemVariants}
+                    className="rounded-2xl bg-amber-500/15 border border-amber-400/60 p-3.5 flex flex-wrap items-center justify-between gap-2"
+                  >
+                    <span className="text-xs font-black text-amber-200">
+                      Ada {outOfStockCount} hadiah yang stoknya habis atau nonaktif.
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleRestockAllOutOfStock}
+                      className="game-btn-gold px-3.5 py-2 rounded-xl text-slate-950 font-black text-xs flex items-center gap-1.5"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" />
+                      Isi Stok (+20) &amp; Aktifkan Semua
+                    </button>
+                  </motion.div>
+                )}
+
+                {/* Reward Cards */}
+                <div className="grid sm:grid-cols-2 gap-3">
+                  {rewards.map((r, idx) => {
+                    const isActive = r.isActive !== false;
+                    const outOfStock = r.stock <= 0;
+                    return (
+                      <motion.div
+                        key={r.id}
+                        variants={itemVariants}
+                        className={`glass-card rounded-2xl p-4 flex flex-col gap-2.5 text-xs border ${
+                          !isActive || outOfStock ? "border-rose-400/45" : "border-slate-700/80"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span
+                            className={`text-[10px] font-black px-2.5 py-0.5 rounded-full border ${
+                              !isActive
+                                ? "bg-slate-800 border-slate-600 text-slate-300"
+                                : outOfStock
+                                  ? "bg-rose-500/20 border-rose-400 text-rose-200"
+                                  : "bg-emerald-500/20 border-emerald-400 text-emerald-200"
+                            }`}
+                          >
+                            {!isActive ? "NONAKTIF" : outOfStock ? "STOK HABIS" : `AKTIF • Stok ${r.stock}`}
+                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => handleToggleRewardActive(r.id)}
+                              className={`px-2.5 py-1 rounded-lg font-black text-[10px] border ${
+                                isActive
+                                  ? "bg-slate-900 border-slate-600 text-slate-200"
+                                  : "bg-emerald-500/20 border-emerald-400 text-emerald-200"
+                              }`}
+                            >
+                              {isActive ? "Nonaktifkan" : "Aktifkan"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleRestockReward(r.id, 10)}
+                              className="px-2.5 py-1 rounded-lg bg-amber-400 text-slate-950 font-black text-[10px]"
+                            >
+                              +10 Stok &amp; Aktifkan
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2">
                           <input
-                            type="number"
-                            value={r.pointCost}
+                            value={r.emoji}
                             onChange={(e) => {
                               const next = [...rewards];
-                              next[idx] = { ...r, pointCost: Number(e.target.value) };
+                              next[idx] = { ...r, emoji: e.target.value };
                               setRewards(next);
                             }}
-                            className="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-amber-300 font-black"
+                            className="w-12 rounded-xl bg-slate-950 border border-slate-700 px-2 py-2 text-center text-lg shrink-0"
                           />
-                        </label>
-                        <label className="flex flex-col gap-1 text-slate-400 font-bold">
-                          Stok
                           <input
-                            type="number"
-                            value={r.stock}
+                            value={r.name}
                             onChange={(e) => {
                               const next = [...rewards];
-                              next[idx] = { ...r, stock: Number(e.target.value) };
+                              next[idx] = { ...r, name: e.target.value };
                               setRewards(next);
                             }}
-                            className="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-emerald-300 font-black"
+                            className="flex-1 min-w-0 rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-white font-bold"
                           />
-                        </label>
-                      </div>
-                    </motion.div>
-                  ))}
+                          <button
+                            type="button"
+                            disabled={busyAction === `del-${r.id}`}
+                            onClick={() => handleDeleteReward(r.id)}
+                            aria-label="Hapus hadiah"
+                            className="p-2 rounded-xl bg-rose-500/15 border border-rose-400/40 text-rose-300 hover:bg-rose-500/25 shrink-0"
+                          >
+                            {busyAction === `del-${r.id}` ? (
+                              <Loader2 className="w-4 h-4 animate-spin" />
+                            ) : (
+                              <Trash2 className="w-4 h-4" />
+                            )}
+                          </button>
+                        </div>
+
+                        <input
+                          value={r.description}
+                          onChange={(e) => {
+                            const next = [...rewards];
+                            next[idx] = { ...r, description: e.target.value };
+                            setRewards(next);
+                          }}
+                          className="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-slate-300"
+                        />
+
+                        <div className="grid grid-cols-3 gap-2">
+                          <label className="flex flex-col gap-1 text-slate-400 font-bold">
+                            Harga Poin
+                            <input
+                              type="number"
+                              min={0}
+                              value={r.pointCost}
+                              onChange={(e) => {
+                                const next = [...rewards];
+                                next[idx] = { ...r, pointCost: Math.max(0, Number(e.target.value)) };
+                                setRewards(next);
+                              }}
+                              className="rounded-xl bg-slate-950 border border-slate-700 px-2.5 py-2 text-amber-300 font-black"
+                            />
+                          </label>
+                          <label className="flex flex-col gap-1 text-slate-400 font-bold">
+                            Stok
+                            <input
+                              type="number"
+                              min={0}
+                              value={r.stock}
+                              onChange={(e) => {
+                                const next = [...rewards];
+                                next[idx] = { ...r, stock: Math.max(0, Number(e.target.value)) };
+                                setRewards(next);
+                              }}
+                              className="rounded-xl bg-slate-950 border border-slate-700 px-2.5 py-2 text-emerald-300 font-black"
+                            />
+                          </label>
+                          <label className="flex flex-col gap-1 text-slate-400 font-bold">
+                            Peluang Spin
+                            <input
+                              type="text"
+                              value={r.spinChanceLabel}
+                              onChange={(e) => {
+                                const next = [...rewards];
+                                next[idx] = { ...r, spinChanceLabel: e.target.value };
+                                setRewards(next);
+                              }}
+                              className="rounded-xl bg-slate-950 border border-slate-700 px-2.5 py-2 text-cyan-300 font-black"
+                            />
+                          </label>
+                        </div>
+                      </motion.div>
+                    );
+                  })}
                 </div>
 
                 <div className="grid sm:grid-cols-2 gap-2.5">
@@ -715,7 +1044,7 @@ export default function AdminPage() {
                   <button
                     type="button"
                     disabled={busyAction === "save-rewards"}
-                    onClick={handleSaveRewards}
+                    onClick={() => handleSaveRewards()}
                     className="game-btn-gold py-3.5 rounded-2xl text-slate-950 font-black text-xs flex items-center justify-center gap-1.5"
                   >
                     {busyAction === "save-rewards" ? (

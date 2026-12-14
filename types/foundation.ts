@@ -127,6 +127,14 @@ export interface DemoRewardItem {
   pointCost: number;
   stock: number;
   spinChanceLabel: string;
+  isActive?: boolean;
+}
+
+export interface SpinWheelConfig {
+  enabled: boolean;
+  spinQuota: number;
+  pointCostPerSpin: number;
+  starterSpinTickets: number;
 }
 
 export function getLevelFromXp(xp: number): number {

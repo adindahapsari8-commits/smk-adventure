@@ -1,23 +1,22 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import { AlertTriangle, Coins, Gift, Sparkles, Ticket } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { ConfettiBurst } from "@/components/gaming/GameAtmosphere";
 import { DEMO_REWARDS } from "@/data/mockData";
-import { adventureRepo, getEffectiveRewards } from "@/lib/storage/repository";
+import {
+  adventureRepo,
+  DEFAULT_SPIN_CONFIG,
+  getEffectiveRewards,
+  getEffectiveSpinConfig,
+} from "@/lib/storage/repository";
 import { gameSfx } from "@/lib/audio/sfx";
-import type { DemoPlayer, DemoRewardItem } from "@/types/foundation";
+import type { DemoPlayer, DemoRewardItem, SpinWheelConfig } from "@/types/foundation";
 
-const WHEEL_SEGMENTS = [
-  { id: "rew-sticker", label: "Stiker", emoji: "✨", color: "#0284c7" },
-  { id: "rew-pen", label: "Pulpen", emoji: "🖊️", color: "#7c3aed" },
-  { id: "rew-keychain", label: "Ganci", emoji: "🔑", color: "#059669" },
-  { id: "rew-notebook", label: "Notebook", emoji: "📓", color: "#d97706" },
-  { id: "rew-tumbler", label: "Tumbler", emoji: "🏆", color: "#e11d48" },
-];
+const SLICE_PALETTE = ["#0284c7", "#7c3aed", "#059669", "#d97706", "#e11d48", "#0891b2", "#9333ea"];
 
 function polarToCartesian(cx: number, cy: number, r: number, angleDeg: number) {
   const rad = ((angleDeg - 90) * Math.PI) / 180;
@@ -31,15 +30,29 @@ function slicePath(cx: number, cy: number, r: number, startAngle: number, endAng
   return `M ${cx} ${cy} L ${start.x} ${start.y} A ${r} ${r} 0 ${largeArc} 0 ${end.x} ${end.y} Z`;
 }
 
+function shortWheelLabel(name: string): string {
+  const clean = name.replace(/Hadiah Utama:\s*/i, "").trim();
+  const firstWord = clean.split(" ")[0] || clean;
+  return firstWord.length > 9 ? `${firstWord.slice(0, 8)}…` : firstWord;
+}
+
 export default function RewardsPage() {
   const router = useRouter();
   const [player, setPlayer] = useState<DemoPlayer | null>(null);
   const [rewardsList, setRewardsList] = useState<DemoRewardItem[]>(DEMO_REWARDS);
+  const [spinConfig, setSpinConfig] = useState<SpinWheelConfig>(DEFAULT_SPIN_CONFIG);
   const [ready, setReady] = useState(false);
   const [spinning, setSpinning] = useState(false);
   const [wheelAngle, setWheelAngle] = useState(0);
   const [spinPrize, setSpinPrize] = useState<{ name: string; code: string } | null>(null);
   const [notice, setNotice] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+
+  function refreshData() {
+    const p = adventureRepo.getPlayer();
+    if (p) setPlayer(p);
+    setRewardsList(getEffectiveRewards());
+    setSpinConfig(getEffectiveSpinConfig());
+  }
 
   useEffect(() => {
     const p = adventureRepo.getPlayer();
@@ -49,11 +62,37 @@ export default function RewardsPage() {
     }
     setPlayer(p);
     setRewardsList(getEffectiveRewards());
+    setSpinConfig(getEffectiveSpinConfig());
     setReady(true);
   }, [router]);
 
+  const wheelSegments = useMemo(() => {
+    const active = rewardsList.filter((r) => r.isActive !== false);
+    const source = active.length > 0 ? active : rewardsList;
+    return source.map((r, i) => ({
+      id: r.id,
+      label: shortWheelLabel(r.name),
+      emoji: r.emoji,
+      stock: r.stock,
+      color: r.stock > 0 ? SLICE_PALETTE[i % SLICE_PALETTE.length] : "#334155",
+    }));
+  }, [rewardsList]);
+
+  const availableSpinRewards = useMemo(
+    () => rewardsList.filter((r) => r.isActive !== false && r.stock > 0),
+    [rewardsList]
+  );
+
+  const canSpinWithTicket = (player?.spinTickets ?? 0) > 0;
+  const canSpinWithPoints = (player?.rewardPoints ?? 0) >= spinConfig.pointCostPerSpin;
+  const wheelReady =
+    spinConfig.enabled &&
+    spinConfig.spinQuota > 0 &&
+    availableSpinRewards.length > 0 &&
+    (canSpinWithTicket || canSpinWithPoints);
+
   function handleSpin() {
-    if (!player || spinning || player.spinTickets <= 0) return;
+    if (!player || spinning || !wheelReady) return;
     gameSfx.click(false);
     setSpinning(true);
     setNotice(null);
@@ -63,15 +102,15 @@ export default function RewardsPage() {
     if (result.error || !result.reward || !result.claim) {
       setNotice({ type: "err", text: result.error || "Spin demo gagal." });
       setSpinning(false);
+      refreshData();
       return;
     }
 
-    // Calculate exact stop angle so the top pointer lands on the winning slice!
     const segIndex = Math.max(
       0,
-      WHEEL_SEGMENTS.findIndex((s) => s.id === result.reward!.id)
+      wheelSegments.findIndex((s) => s.id === result.reward!.id)
     );
-    const sliceAngle = 360 / WHEEL_SEGMENTS.length;
+    const sliceAngle = 360 / Math.max(1, wheelSegments.length);
     const centerOfSlice = segIndex * sliceAngle + sliceAngle / 2;
     const targetMod = (360 - centerOfSlice) % 360;
     const currentMod = wheelAngle % 360;
@@ -81,6 +120,8 @@ export default function RewardsPage() {
     setTimeout(() => {
       gameSfx.win(false);
       setPlayer(result.player);
+      setRewardsList(getEffectiveRewards());
+      setSpinConfig(getEffectiveSpinConfig());
       setSpinPrize({ name: result.reward!.name, code: result.claim!.demoCode });
       setSpinning(false);
     }, 2400);
@@ -90,6 +131,7 @@ export default function RewardsPage() {
     setNotice(null);
     const res = adventureRepo.redeemReward(rewardId);
     setPlayer(res.player);
+    setRewardsList(getEffectiveRewards());
     if (res.error) {
       gameSfx.wrong(false);
       setNotice({ type: "err", text: res.error });
@@ -110,7 +152,26 @@ export default function RewardsPage() {
     );
   }
 
-  const sliceAngle = 360 / WHEEL_SEGMENTS.length;
+  const sliceAngle = 360 / Math.max(1, wheelSegments.length);
+
+  let spinBtnText = "SPIN WHEEL TIDAK TERSEDIA";
+  if (spinning) {
+    spinBtnText = "Memutar Roda...";
+  } else if (!spinConfig.enabled) {
+    spinBtnText = "Spin Wheel Dinonaktifkan Admin";
+  } else if (spinConfig.spinQuota <= 0) {
+    spinBtnText = "Kuota Putaran Roda Habis — Hubungi Admin";
+  } else if (availableSpinRewards.length === 0) {
+    spinBtnText = "Semua Stok Hadiah Habis — Hubungi Admin";
+  } else if (canSpinWithTicket) {
+    spinBtnText = `PUTAR SPIN WHEEL (${player.spinTickets} Tiket)`;
+  } else if (spinConfig.pointCostPerSpin === 0) {
+    spinBtnText = "PUTAR SPIN GRATIS!";
+  } else if (canSpinWithPoints) {
+    spinBtnText = `PUTAR SPIN (${spinConfig.pointCostPerSpin} Poin)`;
+  } else {
+    spinBtnText = `Butuh 1 Tiket atau ${spinConfig.pointCostPerSpin} Poin`;
+  }
 
   return (
     <AppShell>
@@ -161,10 +222,23 @@ export default function RewardsPage() {
 
         {/* High-Contrast Labeled SVG Spin Wheel */}
         <section className="glass-card neon-border-violet rounded-3xl p-5 text-center flex flex-col items-center gap-4 relative overflow-hidden">
-          <span className="text-xs font-black uppercase tracking-widest text-cyan-200 flex items-center gap-1.5">
-            <Sparkles className="w-4 h-4 text-amber-300" />
-            Spin Wheel (Simulasi Demo)
-          </span>
+          <div className="w-full flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-black uppercase tracking-widest text-cyan-200 flex items-center gap-1.5">
+              <Sparkles className="w-4 h-4 text-amber-300" />
+              Spin Wheel (Simulasi)
+            </span>
+            <span
+              className={`text-[10px] font-black px-2.5 py-1 rounded-full border ${
+                spinConfig.enabled && spinConfig.spinQuota > 0 && availableSpinRewards.length > 0
+                  ? "bg-emerald-500/20 border-emerald-400/50 text-emerald-200"
+                  : "bg-rose-500/20 border-rose-400/50 text-rose-200"
+              }`}
+            >
+              {spinConfig.enabled && spinConfig.spinQuota > 0 && availableSpinRewards.length > 0
+                ? `AKTIF • Sisa Kuota ${spinConfig.spinQuota}`
+                : "STOK / KUOTA HABIS"}
+            </span>
+          </div>
 
           <div className="relative w-64 h-64 flex items-center justify-center">
             {/* Pointer Arrow */}
@@ -177,47 +251,66 @@ export default function RewardsPage() {
               className="w-60 h-60 drop-shadow-[0_0_24px_rgba(34,211,238,0.4)]"
             >
               <circle cx="130" cy="130" r="126" fill="#0f172a" stroke="#38bdf8" strokeWidth="6" />
-              {WHEEL_SEGMENTS.map((seg, i) => {
-                const start = i * sliceAngle;
-                const end = start + sliceAngle;
-                const mid = start + sliceAngle / 2;
-                const labelPos = polarToCartesian(130, 130, 82, mid);
-                return (
-                  <g key={seg.id}>
-                    <path
-                      d={slicePath(130, 130, 121, start, end)}
-                      fill={seg.color}
-                      stroke="#0f172a"
-                      strokeWidth="2.5"
-                    />
-                    <g transform={`translate(${labelPos.x}, ${labelPos.y}) rotate(${mid})`}>
-                      <text
-                        x="0"
-                        y="-6"
-                        textAnchor="middle"
-                        fontSize="18"
-                        className="select-none"
-                      >
-                        {seg.emoji}
-                      </text>
-                      <text
-                        x="0"
-                        y="12"
-                        textAnchor="middle"
-                        fill="#ffffff"
-                        fontSize="11.5"
-                        fontWeight="900"
-                        stroke="#020617"
+              {wheelSegments.length === 1 ? (
+                <g>
+                  <circle cx="130" cy="130" r="121" fill={wheelSegments[0].color} />
+                  <text x="130" y="74" textAnchor="middle" fontSize="22">
+                    {wheelSegments[0].emoji}
+                  </text>
+                  <text
+                    x="130"
+                    y="94"
+                    textAnchor="middle"
+                    fill="#ffffff"
+                    fontSize="13"
+                    fontWeight="900"
+                  >
+                    {wheelSegments[0].label}
+                  </text>
+                </g>
+              ) : (
+                wheelSegments.map((seg, i) => {
+                  const start = i * sliceAngle;
+                  const end = start + sliceAngle;
+                  const mid = start + sliceAngle / 2;
+                  const labelPos = polarToCartesian(130, 130, 82, mid);
+                  return (
+                    <g key={seg.id}>
+                      <path
+                        d={slicePath(130, 130, 121, start, end)}
+                        fill={seg.color}
+                        stroke="#0f172a"
                         strokeWidth="2.5"
-                        paintOrder="stroke"
-                        className="select-none"
-                      >
-                        {seg.label}
-                      </text>
+                      />
+                      <g transform={`translate(${labelPos.x}, ${labelPos.y}) rotate(${mid})`}>
+                        <text
+                          x="0"
+                          y="-6"
+                          textAnchor="middle"
+                          fontSize="18"
+                          className="select-none"
+                        >
+                          {seg.emoji}
+                        </text>
+                        <text
+                          x="0"
+                          y="12"
+                          textAnchor="middle"
+                          fill={seg.stock > 0 ? "#ffffff" : "#cbd5e1"}
+                          fontSize="11.5"
+                          fontWeight="900"
+                          stroke="#020617"
+                          strokeWidth="2.5"
+                          paintOrder="stroke"
+                          className="select-none"
+                        >
+                          {seg.stock > 0 ? seg.label : "Habis"}
+                        </text>
+                      </g>
                     </g>
-                  </g>
-                );
-              })}
+                  );
+                })
+              )}
             </motion.svg>
 
             {/* Center Hub */}
@@ -239,20 +332,24 @@ export default function RewardsPage() {
 
           <button
             type="button"
-            disabled={spinning || player.spinTickets <= 0}
+            disabled={spinning || !wheelReady}
             onClick={handleSpin}
             className={`w-full py-3.5 px-4 rounded-2xl font-black text-sm tracking-wide transition ${
-              player.spinTickets > 0
+              wheelReady
                 ? "game-btn-gold text-slate-950"
                 : "bg-slate-800 border-2 border-slate-600 text-slate-200 cursor-not-allowed"
             }`}
           >
-            {spinning
-              ? "Memutar Roda..."
-              : player.spinTickets > 0
-                ? `PUTAR SPIN DEMO (${player.spinTickets} Tiket)`
-                : "Tiket Habis — Klaim Misi di Dashboard"}
+            {spinBtnText}
           </button>
+
+          {!canSpinWithTicket && spinConfig.pointCostPerSpin > 0 && (
+            <p className="text-[11px] text-slate-300">
+              Tiket spin kosong? Bisa langsung putar dengan{" "}
+              <strong className="text-amber-300">{spinConfig.pointCostPerSpin} Poin</strong> atau
+              klaim Misi Harian di Dashboard!
+            </p>
+          )}
         </section>
 
         {/* Demo Rewards Catalog */}
@@ -261,11 +358,17 @@ export default function RewardsPage() {
             Daftar Hadiah Demo
           </h2>
           {rewardsList.map((item) => {
+            const isActive = item.isActive !== false;
+            const hasStock = item.stock > 0;
             const canAfford = player.rewardPoints >= item.pointCost;
+            const canRedeem = isActive && hasStock && canAfford;
+
             return (
               <div
                 key={item.id}
-                className="glass-card rounded-2xl p-4 flex items-center justify-between gap-3"
+                className={`glass-card rounded-2xl p-4 flex items-center justify-between gap-3 ${
+                  !isActive || !hasStock ? "opacity-70" : ""
+                }`}
               >
                 <div className="flex items-start gap-3 min-w-0">
                   <div className="w-11 h-11 rounded-xl bg-slate-950 border border-slate-700 flex items-center justify-center text-2xl shrink-0">
@@ -274,22 +377,28 @@ export default function RewardsPage() {
                   <div className="min-w-0">
                     <h3 className="text-xs font-black text-white">{item.name}</h3>
                     <p className="text-[11px] text-slate-300 mt-0.5">{item.description}</p>
-                    <p className="text-[11px] font-black text-amber-300 mt-1.5">
-                      {item.pointCost} Poin • Peluang Spin {item.spinChanceLabel}
+                    <p className="text-[11px] font-black mt-1.5 flex flex-wrap items-center gap-2">
+                      <span className="text-amber-300">{item.pointCost} Poin</span>
+                      <span className="text-slate-500">•</span>
+                      <span className={hasStock && isActive ? "text-emerald-300" : "text-rose-300"}>
+                        {!isActive ? "Nonaktif" : hasStock ? `Stok: ${item.stock}` : "Stok Habis"}
+                      </span>
+                      <span className="text-slate-500">•</span>
+                      <span className="text-cyan-300">Spin {item.spinChanceLabel}</span>
                     </p>
                   </div>
                 </div>
                 <button
                   type="button"
-                  disabled={!canAfford}
+                  disabled={!canRedeem}
                   onClick={() => handleRedeem(item.id)}
                   className={`px-3.5 py-2.5 rounded-xl font-black text-xs shrink-0 transition ${
-                    canAfford
+                    canRedeem
                       ? "game-btn-cyan text-slate-950"
                       : "bg-slate-800 border border-slate-600 text-slate-300 opacity-75 cursor-not-allowed"
                   }`}
                 >
-                  Tukarkan
+                  {!isActive ? "Nonaktif" : !hasStock ? "Habis" : "Tukarkan"}
                 </button>
               </div>
             );
