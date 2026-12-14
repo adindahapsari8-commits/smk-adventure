@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
-import { CheckCircle2, Coins, Sparkles, Target, Ticket } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Coins, Sparkles, Target, Ticket } from "lucide-react";
 import { BottomNav } from "@/components/layout/BottomNav";
 import type { MissionWithProgress } from "@/types";
 
@@ -59,6 +60,14 @@ export default function MissionsPage() {
   return (
     <div className="min-h-dvh pb-24">
       <main className="mx-auto max-w-md px-4 pt-5 flex flex-col gap-4">
+        <Link
+          href="/dashboard"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900/90 border border-slate-700/90 hover:border-cyan-400/60 text-xs font-extrabold text-slate-100 hover:text-cyan-300 w-fit transition"
+        >
+          <ArrowLeft className="w-3.5 h-3.5 text-cyan-400" />
+          Kembali ke Dashboard
+        </Link>
+
         <header>
           <p className="text-xs font-extrabold uppercase tracking-widest text-cyan-400">
             Event Missions

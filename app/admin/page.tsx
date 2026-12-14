@@ -5,6 +5,7 @@ import Link from "next/link";
 import QRCode from "qrcode";
 import { motion, AnimatePresence } from "framer-motion";
 import {
+  ArrowLeft,
   CheckCircle2,
   Compass,
   Download,
@@ -339,6 +340,14 @@ export default function AdminPage() {
   if (!authed) {
     return (
       <main className="min-h-dvh mx-auto max-w-md px-4 flex flex-col justify-center gap-4">
+        <Link
+          href="/"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900/90 border border-slate-700/90 hover:border-cyan-400/60 text-xs font-extrabold text-slate-100 hover:text-cyan-300 w-fit transition"
+        >
+          <ArrowLeft className="w-3.5 h-3.5 text-cyan-400" />
+          Kembali ke Beranda
+        </Link>
+
         <motion.div
           initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
@@ -440,14 +449,23 @@ export default function AdminPage() {
                 <p className="text-xs font-black text-white">SMK ADVENTURE</p>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="md:hidden px-3 py-1.5 rounded-xl bg-rose-500/20 border border-rose-400/50 text-xs font-black text-rose-200 flex items-center gap-1"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              Keluar
-            </button>
+            <div className="flex items-center gap-1.5 md:hidden">
+              <Link
+                href="/"
+                className="px-2.5 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-cyan-200 flex items-center gap-1"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                Beranda
+              </Link>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="px-3 py-1.5 rounded-xl bg-rose-500/20 border border-rose-400/50 text-xs font-black text-rose-200 flex items-center gap-1"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                Keluar
+              </button>
+            </div>
           </div>
 
           <nav className="flex md:flex-col gap-1.5 overflow-x-auto pb-1 md:pb-0">
@@ -505,6 +523,17 @@ export default function AdminPage() {
 
         {/* Main Content Area with Smooth Stagger Slide-Up + Fade-In-Out */}
         <section className="flex flex-col gap-4 min-w-0">
+          {tab !== "dashboard" && (
+            <button
+              type="button"
+              onClick={() => switchTab("dashboard")}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900/90 border border-slate-700/90 hover:border-cyan-400/60 text-xs font-extrabold text-slate-100 hover:text-cyan-300 w-fit transition"
+            >
+              <ArrowLeft className="w-3.5 h-3.5 text-cyan-400" />
+              Kembali ke Dashboard Admin
+            </button>
+          )}
+
           <AnimatePresence>
             {toast && (
               <motion.div

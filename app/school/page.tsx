@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
+  ArrowLeft,
   Award,
   Building2,
   CheckCircle2,
@@ -35,6 +36,14 @@ export default function SchoolProfilePage() {
   return (
     <div className="min-h-dvh pb-24">
       <main className="mx-auto max-w-md px-4 pt-5 flex flex-col gap-4">
+        <Link
+          href="/"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900/90 border border-slate-700/90 hover:border-cyan-400/60 text-xs font-extrabold text-slate-100 hover:text-cyan-300 w-fit transition"
+        >
+          <ArrowLeft className="w-3.5 h-3.5 text-cyan-400" />
+          Kembali ke Beranda
+        </Link>
+
         <section className="glass-card neon-border-cyan rounded-3xl p-5">
           <span className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-cyan-300 bg-cyan-500/15 px-2.5 py-1 rounded-full mb-2">
             <GraduationCap className="w-3.5 h-3.5" />

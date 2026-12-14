@@ -5,7 +5,6 @@ import { useParams } from "next/navigation";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import {
-  ArrowLeft,
   Briefcase,
   Building2,
   CheckCircle2,
@@ -61,15 +60,8 @@ export default function WorldDetailPage() {
     : 0;
 
   return (
-    <AppShell>
+    <AppShell backHref="/worlds" backLabel="Kembali ke Daftar Pulau">
       <div className="flex flex-col gap-5">
-        <Link
-          href="/worlds"
-          className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-400 hover:text-cyan-300 w-fit"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          Semua Dunia Jurusan
-        </Link>
 
         {/* Hero Banner with 3D Floating Island Art */}
         <motion.section

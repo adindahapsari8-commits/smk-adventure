@@ -5,7 +5,6 @@ import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import {
-  ArrowLeft,
   Award,
   Coins,
   Sparkles,
@@ -175,27 +174,27 @@ export default function PlayDemoGamePage() {
   }
 
   return (
-    <AppShell showBottomNav={false}>
+    <AppShell
+      showBottomNav={false}
+      backHref={`/worlds/${world.slug}`}
+      backLabel={`Kembali ke ${world.code}`}
+      rightAction={
+        <button
+          type="button"
+          onClick={() => setMuted((m) => !m)}
+          className="glass-card px-3 py-1.5 rounded-xl text-[11px] font-bold text-slate-200 flex items-center gap-1.5"
+          aria-label="Toggle sound"
+        >
+          {muted ? (
+            <VolumeX className="w-4 h-4 text-rose-400" />
+          ) : (
+            <Volume2 className="w-4 h-4 text-cyan-300" />
+          )}
+          {muted ? "SFX Off" : "SFX On"}
+        </button>
+      }
+    >
       <div className="flex flex-col gap-4">
-        <div className="flex items-center justify-between">
-          <Link
-            href={`/worlds/${world.slug}`}
-            className="inline-flex items-center gap-1 text-xs font-bold text-slate-300 hover:text-cyan-300"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            Keluar
-          </Link>
-
-          <button
-            type="button"
-            onClick={() => setMuted((m) => !m)}
-            className="glass-card px-3 py-1.5 rounded-xl text-[11px] font-bold text-slate-200 flex items-center gap-1.5"
-            aria-label="Toggle sound"
-          >
-            {muted ? <VolumeX className="w-4 h-4 text-rose-400" /> : <Volume2 className="w-4 h-4 text-cyan-300" />}
-            {muted ? "SFX Off" : "SFX On"}
-          </button>
-        </div>
 
         {game.gameplayMode === "dpib_builder" && (
           <DpibBuilderGame muted={muted} onComplete={handleGameFinish} />

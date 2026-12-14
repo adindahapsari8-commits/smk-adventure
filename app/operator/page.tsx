@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, LogOut, QrCode, RefreshCw, Search, ShieldCheck, Users } from "lucide-react";
+import { ArrowLeft, CheckCircle2, LogOut, QrCode, RefreshCw, Search, ShieldCheck, Users } from "lucide-react";
 import { StaffLoginForm } from "@/components/admin/StaffLoginForm";
 import type { Player, Reward } from "@/types";
 
@@ -97,6 +97,14 @@ export default function OperatorDashboardPage() {
 
   return (
     <main className="min-h-dvh mx-auto max-w-4xl px-4 py-6 flex flex-col gap-5">
+      <Link
+        href="/"
+        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900/90 border border-slate-700/90 hover:border-cyan-400/60 text-xs font-extrabold text-slate-100 hover:text-cyan-300 w-fit transition"
+      >
+        <ArrowLeft className="w-3.5 h-3.5 text-cyan-400" />
+        Kembali ke Beranda
+      </Link>
+
       <header className="glass-card rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           <span className="text-[10px] font-black uppercase tracking-widest text-cyan-400">

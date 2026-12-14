@@ -45,9 +45,9 @@ export default function RegisterPage() {
     <main className="min-h-dvh mx-auto w-full max-w-md px-4 pt-6 pb-12 flex flex-col justify-center gap-5">
       <Link
         href="/"
-        className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-400 hover:text-cyan-300 w-fit"
+        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900/90 border border-slate-700/90 hover:border-cyan-400/60 text-xs font-extrabold text-slate-100 hover:text-cyan-300 w-fit transition"
       >
-        <ArrowLeft className="w-4 h-4" />
+        <ArrowLeft className="w-3.5 h-3.5 text-cyan-400" />
         Kembali ke Beranda
       </Link>
 
